@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Whack-a-Mole 3D Garden</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Arial, sans-serif; background: #87ceeb; touch-action: manipulation; }
+    canvas { display: block; }
+
+    #hud {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+      display: flex; justify-content: space-between;
+      padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+      pointer-events: none;
+    }
+    .pill {
+      background: rgba(0,0,0,0.45); color: #fff; padding: 8px 12px;
+      border-radius: 12px; font-size: 15px; font-weight: 700; min-width: 110px; text-align: center;
+    }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.35); padding: 20px;
+    }
+    .card {
+      width: min(90vw, 360px); background: rgba(12,18,28,0.85); color: #fff;
+      border-radius: 16px; padding: 18px; text-align: center;
+    }
+    .card h1, .card h2 { margin: 0 0 10px; }
+    .card p { margin: 8px 0 14px; color: #e5e7eb; line-height: 1.35; }
+
+    button {
+      border: none; width: 100%; cursor: pointer;
+      background: #22c55e; color: #052e16; font-weight: 800; font-size: 16px;
+      border-radius: 12px; padding: 12px 16px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="pill" id="scoreText">Skor: 0</div>
+    <div class="pill" id="timeText">Waktu: 60s</div>
+  </div>
+
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <h1>Whack-a-Mole 3D Garden</h1>
+      <p>Tap tikus yang muncul dari lubang. Makin lama, tikus makin cepat.</p>
+      <button id="startBtn">Start Game</button>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <h2>Game Over</h2>
+      <p id="finalScore">Skor Akhir: 0</p>
+      <button id="restartBtn">Main Lagi</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.159.0/build/three.min.js"></script>
+  <script>
+    let scene, camera, renderer, raycaster, clock;
+    const pointer = new THREE.Vector2();
+
+    const holes = [], moles = [];
+    let currentMoleIndex = -1;
+    let moleState = "idle"; // idle, rising, up, falling, hit
+    let moleTimer = 0;
+    let spawnCooldown = 0.3;
+
+    let hammer, hammerAnimTime = 0, hammerTargetPos = new THREE.Vector3();
+
+    let score = 0, timeLeft = 60, gameRunning = false, speedScale = 1;
+
+    const scoreText = document.getElementById("scoreText");
+    const timeText = document.getElementById("timeText");
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScore = document.getElementById("finalScore");
+
+    document.getElementById("startBtn").addEventListener("click", startGame);
+    document.getElementById("restartBtn").addEventListener("click", startGame);
+
+    init();
+    animate();
+
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+
+      camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 100);
+      camera.position.set(0, 9, 11);
+      camera.lookAt(0, 0, 0);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      document.body.appendChild(renderer.domElement);
+
+      raycaster = new THREE.Raycaster();
+      clock = new THREE.Clock();
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+      const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+      sun.position.set(8, 12, 6);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      scene.add(sun);
+
+      const grass = new THREE.Mesh(
+        new THREE.BoxGeometry(12, 1.2, 12),
+        new THREE.MeshStandardMaterial({ color: 0x3cab4a, roughness: 1 })
+      );
+      grass.position.y = -0.6;
+      grass.receiveShadow = true;
+      scene.add(grass);
+
+      createGrid();
+      createHammer();
+
+      addEventListener("resize", onResize);
+      addEventListener("touchstart", onTouchStart, { passive: false });
+    }
+
+    function createGrid() {
+      const gap = 3.2, start = -gap;
+      let idx = 0;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const x = start + c * gap, z = start + r * gap;
+
+          const hole = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.85, 0.85, 0.24, 20),
+            new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.95 })
+          );
+          hole.position.set(x, -0.02, z);
+          hole.userData.holeIndex = idx;
+          scene.add(hole);
+          holes.push(hole);
+
+          const mole = new THREE.Group();
+          const bodyMat = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.85 });
+
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.75, 10), bodyMat);
+          body.position.y = 0.38;
+          mole.add(body);
+
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), bodyMat);
+          head.position.y = 0.86;
+          mole.add(head);
+
+          const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+          const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+          const eyeR = eyeL.clone();
+          eyeL.position.set(-0.1, 0.9, 0.28);
+          eyeR.position.set(0.1, 0.9, 0.28);
+          mole.add(eyeL, eyeR);
+
+          mole.position.set(x, -0.72, z);
+          mole.userData = { holeIndex: idx, yDown: -0.72, yUp: 0.10, hit: false, bodyMat };
+          scene.add(mole);
+          moles.push(mole);
+          idx++;
+        }
+      }
+    }
+
+    function createHammer() {
+      hammer = new THREE.Group();
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 1.5, 10),
+        new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
+      );
+      handle.rotation.z = Math.PI / 5;
+      handle.position.set(0, 0.2, 0);
+
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.28, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xb0b7c3, metalness: 0.5, roughness: 0.4 })
+      );
+      head.position.set(0.34, 0.8, 0);
+
+      hammer.add(handle, head);
+      hammer.visible = false;
+      scene.add(hammer);
+    }
+
+    function startGame() {
+      score = 0; timeLeft = 60; speedScale = 1; spawnCooldown = 0.35;
+      gameRunning = true; currentMoleIndex = -1; moleState = "idle"; moleTimer = 0;
+      hammer.visible = false;
+      for (const m of moles) resetMole(m);
+      updateUI();
+      startOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+    }
+
+    function resetMole(m) {
+      m.position.y = m.userData.yDown;
+      m.userData.hit = false;
+      m.userData.bodyMat.color.set(0x7a5230);
+    }
+
+    function updateUI() {
+      scoreText.textContent = "Skor: " + score;
+      timeText.textContent = "Waktu: " + Math.max(0, Math.ceil(timeLeft)) + "s";
+    }
+
+    function chooseMole() {
+      let i = Math.floor(Math.random() * moles.length);
+      if (i === currentMoleIndex) i = (i + 1) % moles.length;
+      return i;
+    }
+
+    function spawnMole() {
+      currentMoleIndex = chooseMole();
+      const m = moles[currentMoleIndex];
+      resetMole(m);
+      moleState = "rising";
+      moleTimer = 0;
+    }
+
+    function hitMole() {
+      if (currentMoleIndex < 0) return;
+      const m = moles[currentMoleIndex];
+      if ((moleState !== "rising" && moleState !== "up") || m.userData.hit) return;
+      m.userData.hit = true;
+      m.userData.bodyMat.color.set(0xcc3333);
+      score += 100;
+      updateUI();
+      moleState = "hit";
+      moleTimer = 0;
+    }
+
+    function triggerHammer(pos) {
+      hammerTargetPos.copy(pos);
+      hammer.visible = true;
+      hammerAnimTime = 0;
+    }
+
+    function updateHammer(dt) {
+      if (!hammer.visible) return;
+      hammerAnimTime += dt;
+
+      const startPos = new THREE.Vector3(hammerTargetPos.x + 1.0, hammerTargetPos.y + 2.3, hammerTargetPos.z + 0.8);
+      const hitPos = new THREE.Vector3(hammerTargetPos.x + 0.2, hammerTargetPos.y + 0.75, hammerTargetPos.z + 0.05);
+
+      if (hammerAnimTime < 0.1) {
+        const k = hammerAnimTime / 0.1;
+        hammer.position.lerpVectors(startPos, hitPos, k);
+        hammer.rotation.set(0.5 - k, -0.2, -0.8 - 0.9 * k);
+      } else if (hammerAnimTime < 0.18) {
+        const k = (hammerAnimTime - 0.1) / 0.08;
+        hammer.position.lerpVectors(hitPos, startPos, k);
+        hammer.rotation.set(-0.5 + k, -0.2, -1.7 + 0.9 * k);
+      } else {
+        hammer.visible = false;
+      }
+    }
+
+    function updateMole(dt) {
+      if (!gameRunning) return;
+
+      speedScale = 1 + (60 - timeLeft) * 0.02;
+      const rise = 1.9 * speedScale;
+      const fall = 2.4 * speedScale;
+      const hitFall = 5.0 * speedScale;
+      const upDuration = Math.max(0.22, 0.7 - (60 - timeLeft) * 0.006);
+
+      const m = currentMoleIndex >= 0 ? moles[currentMoleIndex] : null;
+
+      if (moleState === "idle") {
+        spawnCooldown -= dt;
+        if (spawnCooldown <= 0) spawnMole();
+      } else if (moleState === "rising" && m) {
+        m.position.y += rise * dt;
+        if (m.position.y >= m.userData.yUp) { m.position.y = m.userData.yUp; moleState = "up"; moleTimer = 0; }
+      } else if (moleState === "up" && m) {
+        moleTimer += dt;
+        if (moleTimer >= upDuration) moleState = "falling";
+      } else if (moleState === "falling" && m) {
+        m.position.y -= fall * dt;
+        if (m.position.y <= m.userData.yDown) { m.position.y = m.userData.yDown; moleState = "idle"; spawnCooldown = Math.max(0.08, 0.32 - (60 - timeLeft) * 0.003); }
+      } else if (moleState === "hit" && m) {
+        m.position.y -= hitFall * dt;
+        if (m.position.y <= m.userData.yDown) { m.position.y = m.userData.yDown; m.userData.bodyMat.color.set(0x7a5230); moleState = "idle"; spawnCooldown = Math.max(0.06, 0.2 - (60 - timeLeft) * 0.0025); }
+      }
+    }
+
+    function onTouchStart(e) {
+      if (!gameRunning) return;
+      e.preventDefault();
+
+      const t = e.changedTouches[0];
+      pointer.x = (t.clientX / innerWidth) * 2 - 1;
+      pointer.y = -(t.clientY / innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const targets = [];
+      if (currentMoleIndex >= 0) targets.push(moles[currentMoleIndex]);
+      holes.forEach(h => targets.push(h));
+
+      const hits = raycaster.intersectObjects(targets, true);
+      if (!hits.length) return;
+
+      const hit = hits[0];
+      triggerHammer(hit.point.clone());
+
+      let node = hit.object, isCurrentMole = false;
+      while (node) {
+        if (node.userData && node.userData.holeIndex !== undefined && node.userData.yUp !== undefined) {
+          isCurrentMole = node.userData.holeIndex === currentMoleIndex;
+          break;
+        }
+        node = node.parent;
+      }
+      if (isCurrentMole) hitMole();
+    }
+
+    function endGame() {
+      gameRunning = false;
+      finalScore.textContent = "Skor Akhir: " + score;
+      gameOverOverlay.classList.remove("hidden");
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.033, clock.getDelta());
+
+      if (gameRunning) {
+        timeLeft -= dt;
+        if (timeLeft <= 0) { timeLeft = 0; updateUI(); endGame(); }
+        else { updateUI(); updateMole(dt); }
+      }
+
+      updateHammer(dt);
+      renderer.render(scene, camera);
+    }
+
+    function onResize() {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    }
+  </script>
+</body>
+</html>

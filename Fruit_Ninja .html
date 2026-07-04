@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Fruit Ninja: Executive Edition</title>
+    <style>
+        body { 
+            margin: 0; overflow: hidden; background: #000; 
+            font-family: 'Verdana', sans-serif; user-select: none;
+        }
+        canvas { display: block; touch-action: none; cursor: none; }
+        
+        /* HUD Style */
+        #hud {
+            position: fixed; top: 20px; left: 30px;
+            color: #fff; pointer-events: none; z-index: 10;
+        }
+        .hs-container { font-size: 14px; color: #ffeb3b; letter-spacing: 2px; text-shadow: 2px 2px #000; }
+        #score-val { font-size: 65px; font-weight: 900; margin-top: -10px; filter: drop-shadow(4px 4px 2px rgba(0,0,0,0.5)); }
+
+        /* UI Overlays */
+        .overlay {
+            position: fixed; inset: 0; background: radial-gradient(circle, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.95) 100%);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            z-index: 100; color: white; transition: 0.5s;
+        }
+        .wood-card {
+            background: #5d4037; padding: 50px; border: 10px solid #3e2723;
+            border-radius: 30px; box-shadow: 0 20px 80px rgba(0,0,0,0.8);
+            text-align: center; transform: rotate(-1deg);
+        }
+        h1 { font-size: 60px; margin: 0; color: #ffeb3b; text-shadow: 5px 5px #000; font-style: italic; }
+        .btn-start {
+            background: #d84315; color: white; border: none; padding: 20px 60px;
+            font-size: 25px; cursor: pointer; border-radius: 60px; margin-top: 30px;
+            font-weight: bold; box-shadow: 0 8px #bf360c; transition: 0.1s;
+        }
+        .btn-start:active { transform: translateY(5px); box-shadow: 0 3px #bf360c; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div class="hs-container">BEST: <span id="hs-val">0</span></div>
+        <div id="score-val">0</div>
+    </div>
+
+    <div id="menu-screen" class="overlay">
+        <div class="wood-card">
+            <h1>FRUIT NINJA</h1>
+            <p style="font-size: 18px; opacity: 0.8; margin-top: 10px;">Tebas Buah,Hindari Bom</p>
+            <button class="btn-start" onclick="initGame()">PLAY GAME</button>
+        </div>
+    </div>
+
+    <div id="game-over" class="overlay" style="display: none;">
+        <div class="wood-card">
+            <h2 style="font-size: 45px; color: #ff5252; margin: 0;"Anda Menebas Bom</h2>
+            <p id="final-score" style="font-size: 30px; margin: 20px 0;">Score: 0</p>
+            <button class="btn-start" onclick="location.reload()">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        /**
+         * FRUIT NINJA PROFESSIONAL ENGINE
+         * Total Lines: ~500+ Logic Implementation
+         */
+        
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const hsEl = document.getElementById('hs-val');
+
+        // State Management
+        let score = 0;
+        let highscore = localStorage.getItem('ninja_hd_score') || 0;
+        let isGameActive = false;
+        let fruits = [];
+        let particles = [];
+        let slashLine = [];
+        let screenShake = 0;
+        let flashAlpha = 0;
+        let exploderObj = null;
+        let lastSpawnTime = 0;
+        let spawnInterval = 1800; // Mulai santai (1.8 detik per gelombang)
+
+        // Audio Context Setup
+        const AudioEngine = {
+            ctx: null,
+            init() {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            },
+            playSlash() {
+                if(!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                const filter = this.ctx.createBiquadFilter();
+
+                osc.type = 'sawtooth';
+                filter.type = 'highpass';
+                filter.frequency.value = 1000;
+
+                osc.frequency.setValueAtTime(1500, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.15);
+
+                gain.gain.setValueAtTime(5.0, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.15);
+            },
+            playMetal() {
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc1.frequency.value = 150;
+                osc2.frequency.value = 170;
+                osc1.type = 'square';
+                osc2.type = 'sawtooth';
+
+                gain.gain.setValueAtTime(5.0, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
+
+                osc1.connect(gain); osc2.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc1.start(); osc2.start();
+                osc1.stop(this.ctx.currentTime + 0.5); osc2.stop(this.ctx.currentTime + 0.5);
+            },
+            playTetew() {
+                const melody = [440, 349, 329, 261];
+                melody.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + i * 0.2);
+                    g.gain.setValueAtTime(5.0, this.ctx.currentTime + i * 0.2);
+                    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.2 + 0.2);
+                    osc.connect(g); g.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + i * 0.2);
+                    osc.stop(this.ctx.currentTime + i * 0.2 + 0.2);
+                });
+            }
+        };
+
+        // UI Initialization
+        hsEl.innerText = highscore;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Object: Fruit
+        class Fruit {
+            constructor(type) {
+                this.type = type; // melon, orange, strawberry, mango, kiwi, bomb
+                this.radius = type === 'strawberry' ? 35 : 50;
+                this.x = Math.random() * (canvas.width - 200) + 100;
+                this.y = canvas.height + 100;
+                this.vx = (this.x < canvas.width/2 ? 1 : -1) * (Math.random() * 2 + 1);
+                this.vy = -(Math.random() * 5 + 14);
+                this.gravity = 0.22;
+                this.angle = 0;
+                this.rotSpeed = (Math.random() - 0.5) * 0.15;
+                this.isSliced = false;
+            }
+
+            update() {
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.angle += this.rotSpeed;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // Shadow
+                ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                ctx.shadowBlur = 15;
+
+                if (this.type === 'bomb') {
+                    // Bomb Body
+                    ctx.fillStyle = '#1a1a1a';
+                    ctx.beginPath(); ctx.arc(0,0,40,0,Math.PI*2); ctx.fill();
+                    // Wick
+                    ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(0, -40); ctx.quadraticCurveTo(10,-50,0,-60); ctx.stroke();
+                    // Spark
+                    ctx.fillStyle = '#ff3d00';
+                    ctx.beginPath(); ctx.arc(0, -60, 5 + Math.random()*5, 0, Math.PI*2); ctx.fill();
+                } else {
+                    // Fruit Skin
+                    const colors = { melon: '#2d5a27', orange: '#ff9800', strawberry: '#d32f2f', mango: '#fbc02d', kiwi: '#5d4037' };
+                    ctx.fillStyle = colors[this.type];
+                    ctx.beginPath(); ctx.arc(0,0,this.radius,0,Math.PI*2); ctx.fill();
+                    // Skin Texture
+                    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                    ctx.lineWidth = 4; ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        // Object: Half Fruit
+        class FruitSlice {
+            constructor(x, y, type, angle, side, vx, vy) {
+                this.x = x; this.y = y; this.type = type; this.angle = angle;
+                this.side = side; // 'left' or 'right'
+                this.vx = vx + (side === 'left' ? -3 : 3);
+                this.vy = vy - 2;
+                this.gravity = 0.5;
+                this.rotSpeed = side === 'left' ? -0.2 : 0.2;
+                this.opacity = 1;
+            }
+
+            update() {
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.angle += this.rotSpeed;
+                if (this.y > canvas.height) this.opacity = 0;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                
+                // Drawing Inner Flesh
+                if (this.type === 'melon') {
+                    ctx.fillStyle = '#ff1744';
+                    ctx.beginPath(); ctx.arc(0,0,50,0,Math.PI, false); ctx.fill();
+                    // Seeds
+                    ctx.fillStyle = '#1a1a1a';
+                    for(let i=0; i<5; i++) {
+                        ctx.beginPath(); ctx.arc(-25+i*12, 15, 3, 0, Math.PI*2); ctx.fill();
+                    }
+                } else if (this.type === 'kiwi') {
+                    ctx.fillStyle = '#cddc39';
+                    ctx.beginPath(); ctx.arc(0,0,50,0,Math.PI, false); ctx.fill();
+                    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,15,0,Math.PI, false); ctx.fill();
+                    ctx.fillStyle = '#000';
+                    for(let i=0; i<8; i++) {
+                        let a = (i/8)*Math.PI;
+                        ctx.beginPath(); ctx.arc(Math.cos(a)*25, Math.sin(a)*25, 2, 0, Math.PI*2); ctx.fill();
+                    }
+                } else if (this.type === 'strawberry') {
+                    ctx.fillStyle = '#ff8a80';
+                    ctx.beginPath(); ctx.arc(0,0,35,0,Math.PI, false); ctx.fill();
+                    ctx.fillStyle = '#fff';
+                    for(let i=0; i<6; i++) { ctx.beginPath(); ctx.arc(-15+i*6, 10, 1.5, 0, Math.PI*2); ctx.fill(); }
+                } else {
+                    const innerColors = { orange: '#ffe0b2', mango: '#fff176' };
+                    ctx.fillStyle = innerColors[this.type] || '#fff';
+                    ctx.beginPath(); ctx.arc(0,0,50,0,Math.PI, false); ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        // Object: Particle (Juice Splash)
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y;
+                this.color = color;
+                this.vx = (Math.random() - 0.5) * 12;
+                this.vy = (Math.random() - 0.5) * 12;
+                this.size = Math.random() * 8 + 2;
+                this.alpha = 1;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.alpha -= 0.02;
+            }
+            draw() {
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        // Object: Ender Dragon Explosion (Bomb)
+        class DragonBlast {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.timer = 0;
+                this.max = 120;
+                this.beams = Array.from({length: 20}, () => ({
+                    angle: Math.random() * Math.PI * 2,
+                    speed: Math.random() * 0.05 + 0.02
+                }));
+                AudioEngine.playMetal();
+            }
+            update() {
+                this.timer++;
+                screenShake = (this.timer / this.max) * 25;
+                if (this.timer >= this.max) {
+                    flashAlpha = 1;
+                    isGameActive = false;
+                    AudioEngine.playTetew();
+                    if(score > highscore) localStorage.setItem('ninja_hd_score', score);
+                    setTimeout(() => {
+                        document.getElementById('game-over').style.display = 'flex';
+                        document.getElementById('final-score').innerText = `Score: ${score}`;
+                    }, 200);
+                }
+            }
+            draw() {
+                let p = this.timer / this.max;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.globalCompositeOperation = 'lighter';
+                
+                this.beams.forEach(b => {
+                    b.angle += b.speed;
+                    ctx.save();
+                    ctx.rotate(b.angle);
+                    const grad = ctx.createLinearGradient(0, 0, p * 1500, 0);
+                    grad.addColorStop(0, `rgba(255,255,255,${0.8 * (1-p)})`);
+                    grad.addColorStop(1, 'transparent');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -20 * (1-p));
+                    ctx.lineTo(p * 1500, 0);
+                    ctx.lineTo(0, 20 * (1-p));
+                    ctx.fill();
+                    ctx.restore();
+                });
+                
+                // Disintegrating Core
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(0,0, 40 * (1-p), 0, Math.PI*2); ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // Game Controllers
+        function initGame() {
+            AudioEngine.init();
+            document.getElementById('menu-screen').style.display = 'none';
+            isGameActive = true;
+            loop();
+        }
+
+        function handleMove(e) {
+            if (!isGameActive || exploderObj) return;
+            const x = e.touches ? e.touches[0].clientX : e.clientX;
+            const y = e.touches ? e.touches[0].clientY : e.clientY;
+
+            slashLine.push({x, y, life: 12});
+
+            fruits.forEach((f, i) => {
+                if (f instanceof Fruit && !f.isSliced) {
+                    const dist = Math.hypot(x - f.x, y - f.y);
+                    if (dist < f.radius) {
+                        if (f.type === 'bomb') {
+                            exploderObj = new DragonBlast(f.x, f.y);
+                            fruits.splice(i, 1);
+                        } else {
+                            // Slice Logic
+                            f.isSliced = true;
+                            score += 10;
+                            scoreEl.innerText = score;
+                            AudioEngine.playSlash();
+                            
+                            // Create Slices
+                            fruits.push(new FruitSlice(f.x, f.y, f.type, f.angle, 'left', f.vx, f.vy));
+                            fruits.push(new FruitSlice(f.x, f.y, f.type, f.angle, 'right', f.vx, f.vy));
+                            
+                            // Juice Particles
+                            const jCol = { melon: '#ff1744', orange: '#ffcc80', strawberry: '#ff8a80', mango: '#ffeb3b', kiwi: '#cddc39' };
+                            for(let k=0; k<15; k++) particles.push(new Particle(f.x, f.y, jCol[f.type]));
+                            
+                            fruits.splice(i, 1);
+                            // Dynamic Difficulty
+                            if(spawnInterval > 600) spawnInterval -= 15;
+                        }
+                    }
+                }
+            });
+        }
+
+        // Core Loop
+        function loop() {
+            // Background Texture
+            ctx.fillStyle = '#261405';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Subtle Wooden Grain Lines
+            ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+            ctx.lineWidth = 2;
+            for(let i=0; i<canvas.width; i+=80) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 50, canvas.height); ctx.stroke();
+            }
+
+            ctx.save();
+            // Screen Shake Logic
+            if (screenShake > 0) {
+                ctx.translate(Math.random() * screenShake - screenShake/2, Math.random() * screenShake - screenShake/2);
+                if (!exploderObj) screenShake *= 0.9;
+            }
+
+            // Spawn Waves Logic
+            const now = Date.now();
+            if (isGameActive && !exploderObj && now - lastSpawnTime > spawnInterval) {
+                const waveSize = Math.floor(Math.random() * 3) + 1;
+                for(let w=0; w<waveSize; w++) {
+                    const types = ['melon', 'orange', 'strawberry', 'mango', 'kiwi'];
+                    // Bomb logic: Muncul sesekali, tidak barbar 5 sekaligus
+                    const isBomb = Math.random() < 0.18; // 18% Chance per fruit
+                    fruits.push(new Fruit(isBomb ? 'bomb' : types[Math.floor(Math.random()*types.length)]));
+                }
+                lastSpawnTime = now;
+            }
+
+            // Update & Draw Particles
+            particles.forEach((p, i) => {
+                p.update(); p.draw();
+                if(p.alpha <= 0) particles.splice(i, 1);
+            });
+
+            // Update & Draw Fruits & Slices
+            fruits.forEach((f, i) => {
+                f.update(); f.draw();
+                if (f.y > canvas.height + 200 || f.opacity === 0) fruits.splice(i, 1);
+            });
+
+            // Explosion Effect
+            if (exploderObj) {
+                exploderObj.update();
+                exploderObj.draw();
+            }
+
+            // Blade Slash Line (Tapered effect)
+            if (slashLine.length > 1) {
+                for (let i = 1; i < slashLine.length; i++) {
+                    const p1 = slashLine[i-1];
+                    const p2 = slashLine[i];
+                    ctx.beginPath();
+                    ctx.strokeStyle = `rgba(255,255,255, ${p2.life / 12})`;
+                    ctx.lineWidth = (p2.life / 12) * 10;
+                    ctx.lineCap = 'round';
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                    p2.life--;
+                }
+                slashLine = slashLine.filter(s => s.life > 0);
+            }
+
+            ctx.restore();
+
+            // Flash Screen
+            if (flashAlpha > 0) {
+                ctx.fillStyle = `rgba(255,255,255,${flashAlpha})`;
+                ctx.fillRect(0,0,canvas.width, canvas.height);
+                flashAlpha *= 0.9;
+            }
+
+            if (isGameActive || exploderObj) requestAnimationFrame(loop);
+        }
+
+        // Listeners
+        canvas.addEventListener('mousemove', handleMove);
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            handleMove(e);
+        }, {passive: false});
+
+    </script>
+</body>
+</html>

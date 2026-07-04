@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Aqua Flow Solid</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        :root {
+            --bg: #fffbe6;
+            --water: #00a8ff;
+            --glass-color: #2ecc71;
+            --ui-dark: #2d3436;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; overflow: hidden; background-color: var(--bg); font-family: sans-serif; }
+
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%;
+            padding: 15px 20px; display: flex; justify-content: space-between;
+            pointer-events: none; z-index: 1000;
+        }
+
+        .stat-box {
+            background: white; padding: 5px 12px;
+            border-radius: 8px; border: 2.5px solid var(--ui-dark);
+            text-align: center; min-width: 80px; pointer-events: auto;
+        }
+
+        .lbl { font-size: 10px; font-weight: 800; color: #636e72; text-transform: uppercase; }
+        .val { font-size: 16px; font-weight: 900; color: var(--ui-dark); }
+
+        #btn-pause-trigger {
+            background: white; border: 2.5px solid var(--ui-dark);
+            border-radius: 8px; width: 40px; height: 40px; cursor: pointer;
+            font-size: 20px; display: flex; align-items: center; justify-content: center;
+            pointer-events: auto; box-shadow: 0 3px 0 var(--ui-dark);
+        }
+        #btn-pause-trigger:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ui-dark); }
+
+        #ink-panel {
+            position: absolute; bottom: 15px; left: 15px;
+            width: 120px; z-index: 1000;
+        }
+        .ink-bar { width: 100%; height: 8px; background: #dfe6e9; border-radius: 4px; border: 2px solid var(--ui-dark); overflow: hidden; }
+        #ink-fill { width: 100%; height: 100%; background: #e17055; transition: width 0.1s; }
+
+        .overlay {
+            position: absolute; inset: 0; background: var(--bg);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 5000; text-align: center;
+        }
+        .pause-overlay { background: rgba(255, 251, 230, 0.9); z-index: 6000; }
+
+        .btn-main { 
+            background: var(--ui-dark); color: white; 
+            padding: 15px 40px; border: none; border-radius: 12px; 
+            font-weight: 900; margin-top: 15px; text-transform: uppercase; 
+            width: 220px; cursor: pointer; box-shadow: 0 5px 0 #000;
+        }
+        .btn-main:active { transform: translateY(3px); box-shadow: 0 2px 0 #000; }
+
+        #btn-valve {
+            position: absolute; bottom: 25px; left: 50%;
+            transform: translateX(-50%); z-index: 2000;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui-layer" class="hidden">
+        <div class="stat-box">
+            <div class="lbl">Terisi</div>
+            <div id="score-txt" class="val">0 / 20</div>
+        </div>
+        
+        <button id="btn-pause-trigger" onclick="Game.togglePause()">⏸️</button>
+
+        <div class="stat-box">
+            <div class="lbl">Level</div>
+            <div id="lvl-txt" class="val">01</div>
+        </div>
+    </div>
+
+    <div id="ink-panel" class="hidden">
+        <div class="lbl" style="margin-bottom:4px;">Tinta <span id="ink-num">100</span>%</div>
+        <div class="ink-bar"><div id="ink-fill"></div></div>
+    </div>
+
+    <div id="screen-start" class="overlay">
+        <h1 style="letter-spacing: 5px; font-size: 2.5rem; color: var(--ui-dark);">AQUA FLOW</h1>
+        <button class="btn-main" onclick="Game.init()">Mulai Game</button>
+    </div>
+
+    <div id="screen-pause" class="overlay pause-overlay hidden">
+        <h1 style="margin-bottom: 20px; color: var(--ui-dark);">PAUSE</h1>
+        <button class="btn-main" onclick="Game.togglePause()">Lanjutkan</button>
+        <button class="btn-main" style="background: #636e72;" onclick="Game.goToMenu()">Ke Menu</button>
+    </div>
+
+    <div id="screen-win" class="overlay hidden">
+        <h2 style="color: var(--glass-color); font-size: 2.5rem;">BERHASIL! ✨</h2>
+        <button class="btn-main" onclick="Game.nextLevel()">Level Selanjutnya</button>
+    </div>
+
+    <div id="screen-fail" class="overlay hidden">
+        <h1 style="color: #d63031; font-size: 2.5rem;">GAME OVER</h1>
+        <p style="font-weight: bold;">Gelas tidak terisi penuh.</p>
+        <button class="btn-main" style="background:#d63031;" onclick="Game.restart()">Ulang dari Level 1</button>
+    </div>
+
+    <button id="btn-valve" class="btn-main hidden" style="width: auto; padding: 10px 30px;" onclick="Game.startFlow()">Buka Keran</button>
+</div>
+
+<script>
+const Game = {
+    lvl: 1, ink: 100, current: 0, target: 20,
+    state: 'IDLE', isPaused: false,
+    
+    engine: null, render: null, runner: null,
+    source: { x: 0, y: 70 },
+    cup: { x: 0, y: 0 },
+
+    init() {
+        const savedLvl = localStorage.getItem('aquaFlowLvl');
+        if(savedLvl) this.lvl = parseInt(savedLvl);
+
+        document.getElementById('screen-start').classList.add('hidden');
+        document.getElementById('ui-layer').classList.remove('hidden');
+        document.getElementById('ink-panel').classList.remove('hidden');
+
+        this.engine = Matter.Engine.create();
+        // Meningkatkan akurasi fisika agar tidak nembus
+        this.engine.positionIterations = 10;
+        this.engine.velocityIterations = 10;
+
+        this.render = Matter.Render.create({
+            element: document.getElementById('game-container'),
+            engine: this.engine,
+            options: { width: window.innerWidth, height: window.innerHeight, wireframes: false, background: 'transparent' }
+        });
+
+        this.runner = Matter.Runner.create();
+        Matter.Render.run(this.render);
+        Matter.Runner.run(this.runner, this.engine);
+
+        this.setupPhysics();
+        this.setupDraw();
+        this.loadLevel();
+    },
+
+    loadLevel() {
+        Matter.World.clear(this.engine.world);
+        this.current = 0; this.ink = 100; this.state = 'PREP';
+        this.isPaused = false;
+        
+        this.source.x = window.innerWidth / 2;
+        this.cup.x = 80 + Math.random() * (window.innerWidth - 160);
+        this.cup.y = window.innerHeight - 140;
+        this.target = 15 + (this.lvl * 5);
+
+        let cupW = 100, cupH = 100;
+        if(this.lvl % 3 === 2) { cupW = 70; cupH = 160; } 
+        else if(this.lvl % 3 === 0) { cupW = 180; cupH = 80; }
+
+        document.getElementById('btn-valve').classList.remove('hidden');
+        document.getElementById('screen-win').classList.add('hidden');
+        document.getElementById('screen-fail').classList.add('hidden');
+        document.getElementById('screen-pause').classList.add('hidden');
+        this.updateUI();
+
+        const t = 15; // Ketebalan dinding gelas ditingkatkan
+        const cupParts = [
+            Matter.Bodies.rectangle(this.cup.x - cupW/2, this.cup.y, t, cupH, { isStatic: true, render: { fillStyle: '#2ecc71' } }),
+            Matter.Bodies.rectangle(this.cup.x + cupW/2, this.cup.y, t, cupH, { isStatic: true, render: { fillStyle: '#2ecc71' } }),
+            // Alas lebih tebal (20) untuk mencegah kebocoran/nembus
+            Matter.Bodies.rectangle(this.cup.x, this.cup.y + cupH/2, cupW + t, 20, { isStatic: true, render: { fillStyle: '#2ecc71' } })
+        ];
+        
+        this.sensor = Matter.Bodies.rectangle(this.cup.x, this.cup.y, cupW - 10, cupH - 10, { 
+            isStatic: true, isSensor: true, label: 'goal', render: { visible: false } 
+        });
+
+        const floor = Matter.Bodies.rectangle(window.innerWidth/2, window.innerHeight + 100, window.innerWidth*2, 50, { 
+            isStatic: true, isSensor: true, label: 'death' 
+        });
+
+        this.addObstacles();
+        Matter.World.add(this.engine.world, [...cupParts, this.sensor, floor]);
+    },
+
+    addObstacles() {
+        const count = 5 + (this.lvl * 2); 
+        for(let i=0; i < count; i++) {
+            const rx = Math.random() * window.innerWidth;
+            const ry = 150 + Math.random() * (window.innerHeight - 450);
+            const rw = 50 + Math.random() * 80;
+            Matter.World.add(this.engine.world, Matter.Bodies.rectangle(rx, ry, rw, 18, { 
+                isStatic: true, angle: Math.random() * Math.PI, render: { fillStyle: '#bdc3c7' } 
+            }));
+        }
+    },
+
+    togglePause() {
+        if(this.state === 'END' || this.state === 'IDLE') return;
+        this.isPaused = !this.isPaused;
+        if(this.isPaused) {
+            this.runner.enabled = false;
+            document.getElementById('screen-pause').classList.remove('hidden');
+        } else {
+            this.runner.enabled = true;
+            document.getElementById('screen-pause').classList.add('hidden');
+        }
+    },
+
+    goToMenu() { location.reload(); },
+
+    updateUI() {
+        document.getElementById('score-txt').innerText = `${this.current} / ${this.target}`;
+        document.getElementById('lvl-txt').innerText = this.lvl.toString().padStart(2, '0');
+        document.getElementById('ink-num').innerText = Math.floor(this.ink);
+        document.getElementById('ink-fill').style.width = this.ink + '%';
+        localStorage.setItem('aquaFlowLvl', this.lvl);
+    },
+
+    setupDraw() {
+        let drawing = false; let last = null;
+        const start = () => { if(this.state==='PREP' && !this.isPaused) drawing = true; last = null; };
+        const move = (e) => {
+            if(!drawing || this.ink <= 0 || this.isPaused) return;
+            const t = e.touches ? e.touches[0] : e;
+            const now = { x: t.clientX, y: t.clientY };
+            if(last) {
+                const d = Matter.Vector.magnitude(Matter.Vector.sub(last, now));
+                if(d > 10) {
+                    const line = Matter.Bodies.rectangle((last.x+now.x)/2, (last.y+now.y)/2, d+2, 16, {
+                        isStatic: true, angle: Math.atan2(now.y-last.y, now.x-last.x), render: { fillStyle: '#2d3436' }
+                    });
+                    Matter.World.add(this.engine.world, line);
+                    this.ink -= 1.6; this.updateUI(); last = now;
+                }
+            } else last = now;
+        };
+        const end = () => drawing = false;
+
+        window.addEventListener('mousedown', start); window.addEventListener('touchstart', start);
+        window.addEventListener('mousemove', move);
+        window.addEventListener('touchmove', (e)=>{ if(this.state==='PREP') e.preventDefault(); move(e); }, {passive:false});
+        window.addEventListener('mouseup', end); window.addEventListener('touchend', end);
+    },
+
+    setupPhysics() {
+        Matter.Events.on(this.engine, 'collisionStart', (ev) => {
+            ev.pairs.forEach(p => {
+                const a = p.bodyA.label, b = p.bodyB.label;
+                if((a==='water' && b==='goal') || (b==='water' && a==='goal')) {
+                    this.current++; this.updateUI();
+                }
+                if((a==='water' && b==='death') || (b==='water' && a==='death')) {
+                    const obj = a==='water' ? p.bodyA : p.bodyB;
+                    Matter.World.remove(this.engine.world, obj);
+                }
+            });
+        });
+
+        Matter.Events.on(this.render, 'afterRender', () => {
+            const ctx = this.render.context;
+            ctx.fillStyle = '#636e72';
+            ctx.fillRect(this.source.x - 20, 0, 40, this.source.y);
+            ctx.beginPath(); ctx.arc(this.source.x, this.source.y, 12, 0, Math.PI*2); ctx.fill();
+        });
+    },
+
+    startFlow() {
+        if(this.isPaused) return;
+        this.state = 'FLOWING';
+        document.getElementById('btn-valve').classList.add('hidden');
+        
+        let spawned = 0;
+        const total = this.target + 10;
+
+        const interval = setInterval(() => {
+            if(this.isPaused) return; 
+            if(this.state !== 'FLOWING') { clearInterval(interval); return; }
+
+            const p = Matter.Bodies.circle(this.source.x + (Math.random()*6-3), this.source.y + 10, 6, {
+                restitution: 0.1, 
+                friction: 0.001, 
+                slop: 0.05, // Mengurangi penetrasi antar objek
+                label: 'water', 
+                render: { fillStyle: '#00a8ff' }
+            });
+            Matter.World.add(this.engine.world, p);
+            spawned++;
+
+            if(spawned >= total) {
+                clearInterval(interval);
+                setTimeout(() => { if(this.state === 'FLOWING') this.checkWin(); }, 4000);
+            }
+        }, 110);
+    },
+
+    checkWin() {
+        this.state = 'END';
+        if(this.current >= this.target) {
+            document.getElementById('screen-win').classList.remove('hidden');
+        } else {
+            document.getElementById('screen-fail').classList.remove('hidden');
+        }
+    },
+
+    nextLevel() { this.lvl++; this.loadLevel(); },
+    restart() { 
+        this.lvl = 1; 
+        localStorage.setItem('aquaFlowLvl', 1);
+        this.loadLevel(); 
+    }
+};
+</script>
+</body>
+</html>

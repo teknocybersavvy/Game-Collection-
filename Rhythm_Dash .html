@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Rhythm Dash: Precision Edition</title>
+    <style>
+        /* =========================================
+           CSS: OPTIMIZED FOR COMPACT UI
+           ========================================= */
+        :root {
+            --bg: #020202;
+            --cyan: #00d2ff;
+            --red: #ff4757;
+            --white: #ffffff;
+            --gray: rgba(255, 255, 255, 0.25);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--white);
+            font-family: 'Inter', -apple-system, system-ui, sans-serif;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        #app-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 380px;
+            background: #000;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(0,0,0,0.7);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* HUD: POSISI PALING ATAS */
+        .hud-container {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .current-score {
+            font-size: 3.2rem;
+            font-weight: 900;
+            line-height: 1;
+        }
+
+        .best-label {
+            font-size: 0.65rem;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            color: var(--gray);
+            margin-top: 2px;
+        }
+
+        /* OVERLAY SYSTEM */
+        .ui-panel {
+            position: absolute;
+            inset: 0;
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        .hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: scale(1.08);
+        }
+
+        /* TYPOGRAPHY - DIKECILKAN SESUAI REQUEST */
+        .game-logo {
+            font-size: 2.2rem;
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: var(--cyan);
+            margin-bottom: 30px;
+            text-transform: uppercase;
+        }
+
+        .fail-text {
+            color: var(--red);
+            font-size: 1.8rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+            margin-bottom: 15px;
+        }
+
+        .score-box {
+            text-align: center;
+            margin-bottom: 25px; /* Jarak dikurangi */
+        }
+
+        .label-text {
+            font-size: 0.7rem;
+            color: var(--gray);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        /* ANGKA SKOR DIKECILKAN AGAR TOMBOL NAIK */
+        .val-text {
+            font-size: 3rem; /* Sebelumnya 4.5rem */
+            font-weight: 900;
+            margin-bottom: 5px;
+            line-height: 1.2;
+        }
+
+        .best-val-fail {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--cyan);
+        }
+
+        /* INTERACTION */
+        .btn-action {
+            background: transparent;
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 14px 50px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            letter-spacing: 3px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: 0.2s;
+        }
+
+        .btn-action:hover {
+            background: #fff;
+            color: #000;
+        }
+
+        .btn-action:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-wrapper">
+        <div class="hud-container">
+            <div id="hud-val" class="current-score">0</div>
+            <div class="best-label">BEST: <span id="hud-best-val">0</span></div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="ui-start" class="ui-panel">
+            <h1 class="game-logo">Rhythm Dash</h1>
+            <button class="btn-action" onclick="Engine.launch()">START</button>
+        </div>
+
+        <div id="ui-fail" class="ui-panel hidden">
+            <h2 class="fail-text">GAME OVER</h2>
+            <div class="score-box">
+                <p class="label-text">Final Score</p>
+                <p id="res-score" class="val-text">0</p>
+                <p class="label-text">Best Score</p>
+                <p id="res-best" class="best-val-fail">0</p>
+            </div>
+            <button class="btn-action" onclick="Engine.launch()">RETRY</button>
+        </div>
+    </div>
+    <script>
+/**
+ * ============================================================================
+ * RHYTHM DASH - ULTIMATE CORE 
+ * Fitur: Safe Start, Descending Sad SFX, Optimized UI Layout.
+ * ============================================================================
+ */
+
+const AudioCore = {
+    ctx: null,
+    master: null,
+    bgmLoop: null,
+    activeNodes: [],
+    
+    // Hip-Hop Scales
+    chords: [
+        [146.83, 174.61, 220.00, 261.63], // Dm7
+        [116.54, 138.59, 174.61, 207.65], // Bbm
+        [130.81, 164.81, 196.00, 246.94]  // Cmaj7
+    ],
+    
+    stepIdx: 0,
+    chordIdx: 0,
+
+    init() {
+        if (!this.ctx) {
+            const AudioClass = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioClass();
+            this.master = this.ctx.createGain(3.7);
+            this.master.gain.value = 3.6;
+
+            const comp = this.ctx.createDynamicsCompressor();
+            comp.threshold.value = -16;
+            comp.ratio.value = 12;
+            this.master.connect(comp);
+            comp.connect(this.ctx.destination);
+        }
+    },
+
+    // --- SYNTH INSTRUMENTS ---
+    kick(t) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.frequency.setValueAtTime(160, t);
+        o.frequency.exponentialRampToValueAtTime(0.01, t + 0.4);
+        g.gain.setValueAtTime(1.4, t);
+        g.gain.exponentialRampToValueAtTime(0.01, t + 0.4);
+        o.connect(g); g.connect(this.master);
+        o.start(t); o.stop(t + 0.4);
+    },
+
+    snare(t) {
+        const b = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.12, this.ctx.sampleRate);
+        const d = b.getChannelData(0);
+        for(let i=0; i<d.length; i++) d[i] = Math.random()*2-1;
+        const s = this.ctx.createBufferSource();
+        s.buffer = b;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.5, t);
+        g.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
+        s.connect(g); g.connect(this.master);
+        s.start(t); s.stop(t + 0.15);
+    },
+
+    lead(f, t, dur) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const flt = this.ctx.createBiquadFilter();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f, t);
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(1100, t);
+        flt.frequency.exponentialRampToValueAtTime(350, t + dur);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.25, t + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.01, t + dur);
+        o.connect(flt); flt.connect(g); g.connect(this.master);
+        o.start(t); o.stop(t + dur);
+        this.activeNodes.push(o);
+    },
+
+    // --- SEQUENCER ---
+    playBGM() {
+        this.init();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        this.stopBGM();
+
+        const tempo = 0.45;
+        const run = () => {
+            if (!Engine.isActive) return;
+            let now = this.ctx.currentTime;
+            
+            if (this.stepIdx % 16 === 0) this.chordIdx = Math.floor(Math.random()*this.chords.length);
+
+            for (let i=0; i<8; i++) {
+                let t = now + (i * tempo);
+                let s = (this.stepIdx + i) % 16;
+
+                if ([0, 3, 4, 10].includes(s)) this.kick(t);
+                if ([4, 12].includes(s)) this.snare(t);
+
+                if (Math.random() > 0.45) {
+                    const note = this.chords[this.chordIdx][Math.floor(Math.random()*4)];
+                    this.lead(note, t, tempo * 0.95);
+                }
+            }
+            this.stepIdx += 8;
+        };
+        run();
+        this.bgmLoop = setInterval(run, 8 * tempo * 1000);
+    },
+
+    stopBGM() {
+        clearInterval(this.bgmLoop);
+        this.activeNodes.forEach(n => { try{ n.stop(); }catch(e){} });
+        this.activeNodes = [];
+        this.stepIdx = 0;
+    },
+
+    // SFX GAME OVER (TE-TEW-TE-TEWWW)
+    playSadSfx() {
+        if (!this.ctx) this.init();
+        const now = this.ctx.currentTime;
+        const notes = [392, 349, 311, 261];
+        notes.forEach((f, i) => {
+            const start = now + (i * 0.22);
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(f, start);
+            if(i === 3) {
+                const lfo = this.ctx.createOscillator();
+                const lfoG = this.ctx.createGain();
+                lfo.frequency.value = 12; lfoG.gain.value = 8;
+                lfo.connect(lfoG); lfoG.connect(o.frequency);
+                lfo.start(start); lfo.stop(start + 0.8);
+            }
+            g.gain.setValueAtTime(0.35, start);
+            g.gain.exponentialRampToValueAtTime(0.01, start + (i===3?0.8:0.2));
+            o.connect(g); g.connect(this.master);
+            o.start(start); o.stop(start + (i===3?0.8:0.2));
+        });
+    }
+};
+
+/**
+ * ============================================================================
+ * ENGINE: LOGIC & PHYSICS
+ * ============================================================================
+ */
+const Engine = {
+    canvas: document.getElementById('gameCanvas'),
+    ctx: null,
+    player: { x: 90, y: 0, w: 42, h: 42, dy: 0, rot: 0 },
+    gravity: 0.92,
+    obstacles: [],
+    trail: [],
+    score: 0,
+    speed: 8.2,
+    isActive: false,
+    startTime: 0,
+    
+    init() {
+        this.ctx = this.canvas.getContext('2d');
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        
+        const best = localStorage.getItem('rd_top') || 0;
+        document.getElementById('hud-best-val').innerText = best;
+        document.getElementById('res-best').innerText = best;
+
+        const act = (e) => { if(this.isActive) { e.preventDefault(); this.jump(); } };
+        window.addEventListener('mousedown', act);
+        window.addEventListener('touchstart', act, {passive: false});
+    },
+
+    resize() {
+        this.canvas.width = Math.min(window.innerWidth, 600);
+        this.canvas.height = 380;
+    },
+
+    launch() {
+        this.isActive = true;
+        this.score = 0;
+        this.speed = 8.2;
+        this.obstacles = [];
+        this.trail = [];
+        this.player.y = this.canvas.height - this.player.h;
+        this.player.dy = 0;
+        this.player.rot = 0;
+        this.startTime = Date.now();
+
+        document.getElementById('hud-val').innerText = "0";
+        document.getElementById('ui-start').classList.add('hidden');
+        document.getElementById('ui-fail').classList.add('hidden');
+
+        AudioCore.playBGM();
+        this.render();
+    },
+
+    jump() {
+        if(this.player.y >= (this.canvas.height - this.player.h)) {
+            this.player.dy = -17;
+            if(!this.ctx) AudioCore.init();
+            const o = AudioCore.ctx.createOscillator();
+            const g = AudioCore.ctx.createGain();
+            o.frequency.setValueAtTime(140, AudioCore.ctx.currentTime);
+            g.gain.value = 0.08; o.connect(g); g.connect(AudioCore.master);
+            o.start(); o.stop(AudioCore.ctx.currentTime + 0.1);
+        }
+    },
+
+    spawn() {
+        // SAFE ZONE 2 DETIK
+        if (Date.now() - this.startTime < 2000) return;
+
+        const last = this.obstacles[this.obstacles.length - 1];
+        const gap = last ? (this.canvas.width - last.x) : 1000;
+
+        if (gap > 450) {
+            if (Math.random() < 0.05 || gap > 750) {
+                const w = 38, h = 65;
+                if(Math.random() < 0.35) {
+                    this.obstacles.push({ x: this.canvas.width, w: w, h: h });
+                    this.obstacles.push({ x: this.canvas.width + 45, w: w, h: h });
+                } else {
+                    this.obstacles.push({ x: this.canvas.width, w: w, h: h });
+                }
+            }
+        }
+    },
+
+    render() {
+        if (!this.isActive) return;
+
+        this.player.dy += this.gravity;
+        this.player.y += this.player.dy;
+        const ground = this.canvas.height - this.player.h;
+        if(this.player.y > ground) {
+            this.player.y = ground; this.player.dy = 0; this.player.rot = 0;
+        } else {
+            this.player.rot += 0.2;
+        }
+
+        this.trail.push({ x: this.player.x, y: this.player.y, r: this.player.rot });
+        if(this.trail.length > 20) this.trail.shift();
+
+        this.spawn();
+
+        for(let i = this.obstacles.length - 1; i >= 0; i--) {
+            let o = this.obstacles[i];
+            o.x -= this.speed;
+
+            if(this.player.x < o.x + o.w && this.player.x + this.player.w > o.x &&
+               this.player.y + this.player.h > this.canvas.height - o.h) {
+                this.gameOver(); return;
+            }
+
+            if(o.x + o.w < 0) {
+                this.obstacles.splice(i, 1);
+                if(this.obstacles.length === 0 || this.obstacles[0].x > 120) {
+                    this.score++; this.speed += 0.055;
+                    document.getElementById('hud-val').innerText = this.score;
+                    let best = localStorage.getItem('rd_top') || 0;
+                    if(this.score > best) {
+                        localStorage.setItem('rd_top', this.score);
+                        document.getElementById('hud-best-val').innerText = this.score;
+                        document.getElementById('res-best').innerText = this.score;
+                    }
+                }
+            }
+        }
+
+        const c = this.ctx;
+        c.clearRect(0,0,this.canvas.width, this.canvas.height);
+
+        this.trail.forEach((t, i) => {
+            c.save(); c.translate(t.x + 21, t.y + 21); c.rotate(t.r);
+            c.fillStyle = `rgba(0, 210, 255, ${i/30})`;
+            c.fillRect(-21, -21, 42, 42); c.restore();
+        });
+
+        c.save(); c.translate(this.player.x + 21, this.player.y + 21); c.rotate(this.player.rot);
+        c.fillStyle = '#00d2ff'; c.shadowBlur = 20; c.shadowColor = '#00d2ff';
+        c.fillRect(-21, -21, 42, 42); c.restore(); c.shadowBlur = 0;
+
+        c.fillStyle = '#ff4757';
+        this.obstacles.forEach(o => {
+            c.shadowBlur = 10; c.shadowColor = '#ff4757';
+            c.fillRect(o.x, this.canvas.height - o.h, o.w, o.h);
+        });
+        c.shadowBlur = 0;
+
+        requestAnimationFrame(() => this.render());
+    },
+
+    gameOver() {
+        this.isActive = false;
+        AudioCore.stopBGM();
+        AudioCore.playSadSfx();
+        document.getElementById('res-score').innerText = this.score;
+        document.getElementById('ui-fail').classList.remove('hidden');
+    }
+};
+
+window.onload = () => Engine.init();
+</script>
+</body>
+</html>
+
+    

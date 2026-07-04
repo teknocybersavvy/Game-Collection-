@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Coin Shuffle V.13 - Balanced</title>
+    <style>
+        :root { --primary: #f1c40f; --accent: #e94560; --bg: #0d1117; --surface: #161b22; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body { 
+            margin: 0; padding: 10px; background: var(--bg); color: white; 
+            font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; 
+            align-items: center; min-height: 100vh; overflow: hidden;
+        }
+
+        #game-wrapper { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+
+        #status { 
+            font-size: 1.3rem; color: var(--primary); font-weight: bold; 
+            text-align: center; height: 35px; text-shadow: 2px 2px #000;
+        }
+
+        .top-ui {
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(255,255,255,0.05); padding: 12px; border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .stats-text { font-weight: bold; color: #4ecca3; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+
+        #game-container { 
+            width: 100%; aspect-ratio: 2/3; position: relative; 
+            box-shadow: 0 15px 40px rgba(0,0,0,0.7); border-radius: 24px; 
+            background: var(--surface); overflow: hidden; border: 2px solid #30363d;
+        }
+
+        canvas { width: 100%; height: 100%; display: block; }
+
+        .overlay { 
+            position: absolute; inset: 0; background: rgba(13, 17, 23, 0.98); 
+            display: flex; flex-direction: column; align-items: center; 
+            justify-content: center; z-index: 100; padding: 30px; text-align: center;
+        }
+
+        .hidden { display: none !important; }
+
+        .btn { 
+            background: var(--accent); border: none; padding: 16px 30px; 
+            color: white; font-weight: bold; border-radius: 14px; 
+            cursor: pointer; font-size: 16px; margin: 8px;
+            width: 85%; max-width: 260px; transition: transform 0.1s;
+        }
+
+        .btn:active { transform: scale(0.92); }
+        .btn-pause { width: auto; padding: 8px 16px; font-size: 11px; margin: 0; background: #21262d; }
+        .btn-reset-menu { background: #30363d; font-size: 13px; color: #8b949e; margin-top: 15px; }
+        .btn-ok { background: #238636; }
+        .btn-cancel { background: #da3633; }
+
+        h1 { font-size: 2.3rem; color: var(--primary); margin: 0 0 10px 0; }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <div id="status">Coin Shuffle</div>
+
+        <div class="top-ui">
+            <div style="display: flex; gap: 15px;">
+                <div class="stats-text">SKOR: <span id="scoreVal" style="color:white">0</span></div>
+                <div class="stats-text">TERBAIK: <span id="bestVal" style="color:white">0</span></div>
+                <div class="stats-text">LVL: <span id="levelVal" style="color:white">1</span></div>
+            </div>
+            <button id="pauseBtn" class="btn btn-pause hidden" onclick="togglePause()">PAUSE</button>
+        </div>
+
+        <div id="game-container">
+            <div id="main-menu" class="overlay">
+                <h1>COIN SHUFFLE</h1>
+                <p style="color: #8b949e;">Ikuti koin dengan teliti!</p>
+                <button class="btn" onclick="initNewGame()">MULAI MAIN</button>
+                <button class="btn btn-reset-menu" onclick="showResetUI()">RESET SKOR TERBAIK</button>
+            </div>
+
+            <div id="reset-ui" class="overlay hidden">
+                <h2 style="color: #f85149;">HAPUS SEMUA DATA?</h2>
+                <button class="btn btn-ok" onclick="confirmReset()">OK, RESET</button>
+                <button class="btn btn-cancel" onclick="hideResetUI()">JANGAN, KEMBALI</button>
+            </div>
+
+            <div id="pause-menu" class="overlay hidden">
+                <h1>PAUSED</h1>
+                <button class="btn" onclick="togglePause()">LANJUT</button>
+                <button class="btn btn-reset-menu" onclick="exitToMenu()">MENU UTAMA</button>
+            </div>
+
+            <canvas id="gameCanvas"></canvas>
+        </div>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const statusTxt = document.getElementById('status');
+
+canvas.width = 400; canvas.height = 600;
+
+let cups = [], score = 0, level = 1, isPaused = false, isShuffling = false;
+let canPick = false, shuffleCount = 0, gamePhase = "idle", config;
+let highscore = localStorage.getItem('coin_shuffle_v13_best') || 0;
+
+document.getElementById('bestVal').innerText = highscore;
+
+function updateStats() {
+    document.getElementById('scoreVal').innerText = score;
+    document.getElementById('levelVal').innerText = level;
+    if(score > highscore) {
+        highscore = score;
+        localStorage.setItem('coin_shuffle_v13_best', highscore);
+        document.getElementById('bestVal').innerText = highscore;
+    }
+}
+
+function initNewGame() {
+    score = 0; level = 1; updateStats();
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('pauseBtn').classList.remove('hidden');
+    startLevel();
+}
+
+function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('pause-menu').classList.toggle('hidden', !isPaused);
+}
+
+function showResetUI() { document.getElementById('reset-ui').classList.remove('hidden'); }
+function hideResetUI() { document.getElementById('reset-ui').classList.add('hidden'); }
+function confirmReset() {
+    localStorage.removeItem('coin_shuffle_v13_best');
+    highscore = 0; document.getElementById('bestVal').innerText = 0;
+    hideResetUI();
+}
+function exitToMenu() {
+    isPaused = false;
+    document.getElementById('pause-menu').classList.add('hidden');
+    document.getElementById('pauseBtn').classList.add('hidden');
+    document.getElementById('main-menu').classList.remove('hidden');
+    statusTxt.innerText = "Coin Shuffle";
+}
+
+function initCups() {
+    cups = [];
+    let count = level >= 8 ? 5 : (level >= 4 ? 4 : 3);
+    
+    // Penyesuaian Jarak (Padding)
+    const padding = 40; 
+    const availableWidth = canvas.width - (padding * 2);
+    const spacing = availableWidth / (count - 1);
+    
+    // Ukuran gelas mengecil sedikit jika jumlahnya banyak agar tidak sesak
+    const cupSize = count === 3 ? 85 : (count === 4 ? 75 : 65);
+
+    for (let i = 0; i < count; i++) {
+        let x = padding + (spacing * i);
+        cups.push({ x, y: 480, startX: x, targetX: x, lift: 0, hasCoin: false, size: cupSize, progress: 1 });
+    }
+
+    // LOGIKA KECEPATAN:
+    // Level 1: 650ms (Lambat)
+    // Level 3-4: ~450ms (Mulai Cepat)
+    // Limit: 220ms (Cepat tapi masih bisa ditoleransi mata)
+    let baseDuration = 700 - (level * 45); 
+    let finalDuration = Math.max(220, baseDuration);
+
+    return { 
+        shuffles: 6 + (level * 2), 
+        duration: finalDuration 
+    };
+}
+
+async function startLevel() {
+    config = initCups();
+    canPick = false; shuffleCount = 0; isShuffling = false;
+    cups.forEach(c => { c.hasCoin = false; c.lift = 0; c.progress = 1; });
+    cups[Math.floor(Math.random() * cups.length)].hasCoin = true;
+    
+    gamePhase = "showing";
+    statusTxt.innerText = "LIHAT KOINNYA!";
+    await liftAnimate(cups.find(c => c.hasCoin), 120);
+    await new Promise(r => setTimeout(r, 800));
+    gamePhase = "shuffling";
+    await liftAnimate(cups.find(c => c.hasCoin), 0);
+    isShuffling = true;
+    statusTxt.innerText = "MENGACAK...";
+    nextSwap();
+}
+
+function nextSwap() {
+    if (shuffleCount >= config.shuffles) {
+        isShuffling = false; canPick = true; gamePhase = "picking";
+        statusTxt.innerText = "TEBAK GELASNYA!";
+        return;
+    }
+    shuffleCount++;
+    let i1 = Math.floor(Math.random() * cups.length);
+    let i2 = i1; while(i2 === i1) i2 = Math.floor(Math.random() * cups.length);
+    
+    cups[i1].startX = cups[i1].x;
+    cups[i1].targetX = cups[i2].x;
+    cups[i1].progress = 0;
+
+    cups[i2].startX = cups[i2].x;
+    cups[i2].targetX = cups[i1].x;
+    cups[i2].progress = 0;
+}
+
+function liftAnimate(cup, target) {
+    return new Promise(resolve => {
+        let itv = setInterval(() => {
+            if (isPaused) return;
+            let d = target - cup.lift;
+            cup.lift += d * 0.15;
+            if (Math.abs(d) < 0.5) { cup.lift = target; clearInterval(itv); resolve(); }
+        }, 16);
+    });
+}
+
+function easeInOut(t) { return 0.5 - Math.cos(t * Math.PI) / 2; }
+
+function update() {
+    if (isPaused) return;
+    let allDone = true;
+    cups.forEach(c => {
+        if (c.progress < 1) {
+            allDone = false;
+            c.progress += 1000 / (config.duration * 60);
+            if (c.progress > 1) c.progress = 1;
+            let t = easeInOut(c.progress);
+            c.x = c.startX + (c.targetX - c.startX) * t;
+        }
+    });
+    if (isShuffling && allDone) nextSwap();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    update();
+
+    // Bayangan Gelas
+    cups.forEach(c => {
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y + 5, c.size/2, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // Koin Emas
+    cups.forEach(c => {
+        if (c.hasCoin && (c.lift > 5 || gamePhase === "showing")) {
+            ctx.save();
+            ctx.fillStyle = "#f1c40f";
+            ctx.shadowBlur = 15; ctx.shadowColor = "gold";
+            ctx.beginPath();
+            ctx.arc(c.x, c.y - 40, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#d35400"; ctx.lineWidth = 2; ctx.stroke();
+            ctx.restore();
+        }
+    });
+
+    // Gelas Merah
+    cups.forEach(c => {
+        const h = c.size * 1.2, t = c.size * 0.7, b = c.size, y = c.y - c.lift;
+        ctx.save();
+        let g = ctx.createLinearGradient(c.x - b/2, y, c.x + b/2, y);
+        g.addColorStop(0, "#c0392b"); g.addColorStop(0.5, "#e74c3c"); g.addColorStop(1, "#962d22");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(c.x - t/2, y - h);
+        ctx.lineTo(c.x + t/2, y - h);
+        ctx.lineTo(c.x + b/2, y);
+        ctx.lineTo(c.x - b/2, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.15)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.restore();
+    });
+
+    requestAnimationFrame(draw);
+}
+
+function handleInput(e) {
+    if (!canPick || isPaused) return;
+    const r = canvas.getBoundingClientRect(), sX = canvas.width / r.width, sY = canvas.height / r.height;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const x = (clientX - r.left) * sX;
+    const y = (clientY - r.top) * sY;
+
+    cups.forEach(cup => {
+        if (Math.abs(x - cup.x) < cup.size/2 && Math.abs(y - cup.y) < 100) {
+            canPick = false; gamePhase = "result";
+            liftAnimate(cup, 140).then(() => {
+                if (cup.hasCoin) {
+                    score++; level++; updateStats();
+                    statusTxt.innerText = "BENAR! LANJUT...";
+                    setTimeout(startLevel, 1000);
+                } else {
+                    statusTxt.innerText = "SALAH! ULANG KE LVL 1";
+                    liftAnimate(cups.find(c => c.hasCoin), 140);
+                    setTimeout(() => { score = 0; level = 1; updateStats(); startLevel(); }, 2000);
+                }
+            });
+        }
+    });
+}
+
+canvas.addEventListener('mousedown', handleInput);
+canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(e); });
+draw();
+</script>
+</body>
+</html>

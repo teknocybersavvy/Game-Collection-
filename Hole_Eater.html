@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no" />
+  <title>Black Hole Eater 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; font-family: Arial, sans-serif; }
+    canvas { display: block; }
+
+    #ui { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+    #hud {
+      position: absolute; top: 12px; left: 12px;
+      background: rgba(0,0,0,.25);
+      border: 1px solid rgba(255,255,255,.25);
+      border-radius: 12px; padding: 10px 12px;
+      font-weight: 700; line-height: 1.4;
+      text-shadow: 0 2px 6px rgba(0,0,0,.45);
+    }
+
+    #joystickWrap {
+      position: absolute; left: 20px; bottom: 20px;
+      width: 130px; height: 130px; pointer-events: auto;
+      border-radius: 50%;
+      background: rgba(255,255,255,.12);
+      border: 2px solid rgba(255,255,255,.35);
+      touch-action: none;
+      backdrop-filter: blur(1px);
+    }
+    #joystickKnob {
+      position: absolute; left: 50%; top: 50%;
+      width: 52px; height: 52px; margin-left: -26px; margin-top: -26px;
+      border-radius: 50%;
+      background: rgba(20,20,30,.6);
+      border: 2px solid rgba(255,255,255,.65);
+    }
+
+    #endScreen {
+      position: absolute; inset: 0; display: none;
+      align-items: center; justify-content: center; pointer-events: auto;
+      background: rgba(0,0,0,.35);
+    }
+    #panel {
+      min-width: 270px; text-align: center;
+      background: rgba(0,0,0,.55);
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 14px; padding: 20px;
+      color: #fff;
+    }
+    #panel h2 { margin-bottom: 10px; }
+    #restartBtn {
+      margin-top: 12px;
+      border: none; border-radius: 10px;
+      padding: 10px 14px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="hud">
+      Skor: <span id="score">0</span><br />
+      Waktu: <span id="time">60</span>s<br />
+      Radius Hole: <span id="size">1.40</span>
+    </div>
+
+    <div id="joystickWrap">
+      <div id="joystickKnob"></div>
+    </div>
+
+    <div id="endScreen">
+      <div id="panel">
+        <h2>Waktu Habis!</h2>
+        <div>Skor akhir: <span id="finalScore">0</span></div>
+        <button id="restartBtn">Main Lagi</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xbbefff);
+    scene.fog = new THREE.Fog(0xbbefff, 45, 170);
+
+    const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 300);
+    camera.position.set(0, 18, 18);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting siang terang
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    scene.add(new THREE.HemisphereLight(0xf3fbff, 0x9ddf86, 1.1));
+
+    const sun = new THREE.DirectionalLight(0xffffff, 1.35);
+    sun.position.set(20, 30, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+    sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+    scene.add(sun);
+
+    const fill1 = new THREE.DirectionalLight(0xffffff, 0.55);
+    fill1.position.set(-18, 20, -14);
+    scene.add(fill1);
+
+    const fill2 = new THREE.PointLight(0xffffff, 0.45, 150);
+    fill2.position.set(0, 16, 0);
+    scene.add(fill2);
+
+    const floorSize = 70;
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x6ecb5a, roughness: 0.95, metalness: 0.02 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize, floorSize), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(floorSize, 28, 0xffffff, 0xffffff);
+    grid.material.opacity = 0.1;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    const wallHeight = 18;
+    const wallThick = 2.2;
+    const half = floorSize / 2;
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e2, roughness: 0.82, metalness: 0.04 });
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xbcc8d7, roughness: 0.86, metalness: 0.03 });
+
+    function makeWall(w, h, d, x, y, z) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      scene.add(m);
+      return m;
+    }
+
+    makeWall(floorSize + wallThick * 2, wallHeight, wallThick, 0, wallHeight / 2, -half - wallThick / 2);
+    makeWall(floorSize + wallThick * 2, wallHeight, wallThick, 0, wallHeight / 2,  half + wallThick / 2);
+    makeWall(wallThick, wallHeight, floorSize, -half - wallThick / 2, wallHeight / 2, 0);
+    makeWall(wallThick, wallHeight, floorSize,  half + wallThick / 2, wallHeight / 2, 0);
+
+    const edgeTop = new THREE.Mesh(
+      new THREE.BoxGeometry(floorSize + wallThick * 2, 0.8, floorSize + wallThick * 2),
+      topMat
+    );
+    edgeTop.position.set(0, wallHeight + 0.4, 0);
+    edgeTop.castShadow = true;
+    edgeTop.receiveShadow = true;
+    scene.add(edgeTop);
+
+    const grassGroup = new THREE.Group();
+    const grassGeom = new THREE.ConeGeometry(0.09, 0.45, 3);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x4caf3d, roughness: 1.0, metalness: 0.0 });
+    for (let i = 0; i < 650; i++) {
+      const g = new THREE.Mesh(grassGeom, grassMat);
+      g.position.set((Math.random() - 0.5) * floorSize * 0.95, 0.22, (Math.random() - 0.5) * floorSize * 0.95);
+      g.rotation.y = Math.random() * Math.PI;
+      g.scale.setScalar(0.8 + Math.random() * 0.7);
+      grassGroup.add(g);
+    }
+    scene.add(grassGroup);
+
+    const holeGroup = new THREE.Group();
+    const holeRadius = { value: 1.4 };
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.02, holeRadius.value, 48),
+      new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, transparent: true, opacity: 0.96 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    holeGroup.add(ring);
+    holeGroup.position.set(0, 0, 0);
+    scene.add(holeGroup);
+
+    function updateHoleMesh() {
+      ring.geometry.dispose();
+      ring.geometry = new THREE.RingGeometry(0.02, holeRadius.value, 48);
+    }
+
+    const objects = [];
+    const respawnQueue = [];
+    const tempV = new THREE.Vector3();
+
+    function rand(min, max) { return min + Math.random() * (max - min); }
+
+    function spawnPos() {
+      const margin = floorSize * 0.45;
+      return new THREE.Vector3(rand(-margin, margin), 0, rand(-margin, margin));
+    }
+
+    function createObject(type) {
+      let geom, color, size, score;
+      if (type === "human") {
+        size = rand(0.65, 1.0);
+        geom = new THREE.BoxGeometry(size, size, size);
+        color = new THREE.Color().setHSL(rand(0.01, 0.08), 0.8, 0.62);
+        score = 10;
+      } else if (type === "car") {
+        const sx = rand(1.3, 1.9), sy = rand(0.9, 1.25), sz = rand(1.5, 2.2);
+        size = Math.max(sx, sy, sz);
+        geom = new THREE.BoxGeometry(sx, sy, sz);
+        color = new THREE.Color().setHSL(rand(0.45, 0.62), 0.75, 0.58);
+        score = 25;
+      } else {
+        const sx = rand(1.6, 2.4), sy = rand(3.2, 5.2), sz = rand(1.6, 2.6);
+        size = Math.max(sx, sy, sz);
+        geom = new THREE.BoxGeometry(sx, sy, sz);
+        color = new THREE.Color().setHSL(rand(0.72, 0.88), 0.45, 0.58);
+        score = 60;
+      }
+
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.05 });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const p = spawnPos();
+      mesh.position.set(p.x, geom.parameters.height ? geom.parameters.height / 2 : 0.5, p.z);
+
+      mesh.userData = { type, size, score, falling: false, vy: 0, eaten: false };
+      scene.add(mesh);
+      objects.push(mesh);
+    }
+
+    for (let i = 0; i < 55; i++) createObject("human");
+    for (let i = 0; i < 28; i++) createObject("car");
+    for (let i = 0; i < 18; i++) createObject("building");
+
+    const scoreEl = document.getElementById("score");
+    const timeEl = document.getElementById("time");
+    const sizeEl = document.getElementById("size");
+    const finalScoreEl = document.getElementById("finalScore");
+    const endScreen = document.getElementById("endScreen");
+    const restartBtn = document.getElementById("restartBtn");
+
+    let score = 0;
+    let timeLeft = 60;
+    let gameOver = false;
+
+    const joystickWrap = document.getElementById("joystickWrap");
+    const joystickKnob = document.getElementById("joystickKnob");
+    let joyActive = false;
+    const joy = { x: 0, z: 0 };
+    const joyMax = 42;
+
+    function setJoyFromPointer(e) {
+      const rect = joystickWrap.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = e.clientX - cx;
+      let dy = e.clientY - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      if (len > joyMax) { dx = (dx / len) * joyMax; dy = (dy / len) * joyMax; }
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joy.x = dx / joyMax;
+      joy.z = dy / joyMax;
+    }
+
+    joystickWrap.addEventListener("pointerdown", (e) => {
+      joyActive = true;
+      joystickWrap.setPointerCapture(e.pointerId);
+      setJoyFromPointer(e);
+    });
+    joystickWrap.addEventListener("pointermove", (e) => { if (joyActive) setJoyFromPointer(e); });
+    function resetJoy() {
+      joyActive = false;
+      joy.x = 0; joy.z = 0;
+      joystickKnob.style.transform = "translate(0px, 0px)";
+    }
+    joystickWrap.addEventListener("pointerup", resetJoy);
+    joystickWrap.addEventListener("pointercancel", resetJoy);
+
+    setInterval(() => {
+      if (gameOver) return;
+      timeLeft--;
+      timeEl.textContent = timeLeft;
+      if (timeLeft <= 0) {
+        gameOver = true;
+        finalScoreEl.textContent = score;
+        endScreen.style.display = "flex";
+      }
+    }, 1000);
+
+    function clearAllObjects() {
+      for (const o of objects) scene.remove(o);
+      objects.length = 0;
+      respawnQueue.length = 0;
+    }
+
+    function restartGame() {
+      score = 0;
+      timeLeft = 60;
+      gameOver = false;
+      scoreEl.textContent = "0";
+      timeEl.textContent = "60";
+      holeRadius.value = 1.4;
+      sizeEl.textContent = holeRadius.value.toFixed(2);
+      holeGroup.position.set(0, 0, 0);
+      updateHoleMesh();
+      endScreen.style.display = "none";
+
+      clearAllObjects();
+      for (let i = 0; i < 55; i++) createObject("human");
+      for (let i = 0; i < 28; i++) createObject("car");
+      for (let i = 0; i < 18; i++) createObject("building");
+    }
+    restartBtn.addEventListener("click", restartGame);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.033);
+
+      if (!gameOver) {
+        const speed = 12;
+        holeGroup.position.x += joy.x * speed * dt;
+        holeGroup.position.z += joy.z * speed * dt;
+
+        const bound = floorSize * 0.48;
+        holeGroup.position.x = Math.max(-bound, Math.min(bound, holeGroup.position.x));
+        holeGroup.position.z = Math.max(-bound, Math.min(bound, holeGroup.position.z));
+
+        for (let i = respawnQueue.length - 1; i >= 0; i--) {
+          respawnQueue[i].delay -= dt;
+          if (respawnQueue[i].delay <= 0) {
+            createObject(respawnQueue[i].type);
+            respawnQueue.splice(i, 1);
+          }
+        }
+
+        for (let i = objects.length - 1; i >= 0; i--) {
+          const o = objects[i];
+          if (o.userData.eaten) continue;
+
+          if (!o.userData.falling) {
+            tempV.set(o.position.x - holeGroup.position.x, 0, o.position.z - holeGroup.position.z);
+            const dist = tempV.length();
+
+            if (dist < holeRadius.value * 0.82 && o.userData.size < holeRadius.value * 1.75) {
+              o.userData.falling = true;
+              o.userData.vy = 0;
+            }
+          } else {
+            o.userData.vy -= 20 * dt;
+            o.position.y += o.userData.vy * dt;
+            o.rotation.x += 1.8 * dt;
+            o.rotation.z += 1.4 * dt;
+
+            o.position.x += (holeGroup.position.x - o.position.x) * 0.08;
+            o.position.z += (holeGroup.position.z - o.position.z) * 0.08;
+
+            if (o.position.y < -8) {
+              const eatenType = o.userData.type;
+              o.userData.eaten = true;
+              scene.remove(o);
+              objects.splice(i, 1);
+
+              score += o.userData.score;
+              scoreEl.textContent = score;
+              holeRadius.value += 0.03 + o.userData.size * 0.006;
+              sizeEl.textContent = holeRadius.value.toFixed(2);
+              updateHoleMesh();
+
+              respawnQueue.push({ type: eatenType, delay: rand(1.2, 3.0) });
+            }
+          }
+        }
+      }
+
+      camera.position.x += (holeGroup.position.x - camera.position.x) * 0.08;
+      camera.position.z += (holeGroup.position.z + 18 - camera.position.z) * 0.08;
+      camera.lookAt(holeGroup.position.x, 0, holeGroup.position.z);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>

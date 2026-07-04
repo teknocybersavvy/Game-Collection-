@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>THE PIT</title>
+    <style>
+                :root {
+            --bg: #010105;
+            --red: #ff4757;
+            --green: #2ecc71;
+            --blue: #3498db;
+            --gold: #f1c40f;
+            --panel: rgba(10, 10, 18, 0.98);
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: var(--bg); color: white;
+            font-family: 'Segoe UI', sans-serif; overflow: hidden;
+            touch-action: none; user-select: none;
+        }
+
+        #gameCanvas { display: block; position: absolute; inset: 0; z-index: 10; }
+
+        /* --- LOADING SCREEN: INFECTED --- */
+        #loading-screen {
+            position: fixed; inset: 0; z-index: 2000;
+            background: #000b00; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; overflow: hidden;
+        }
+
+        #loading-screen::before {
+            content: " "; position: absolute; inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2001; background-size: 100% 2px, 3px 100%; pointer-events: none;
+        }
+
+        #terminal-box {
+            width: 75%; height: 60%; background: rgba(0, 20, 0, 0.9);
+            border: 1px solid var(--red); padding: 15px; box-sizing: border-box;
+            overflow: hidden; display: flex; flex-direction: column;
+            box-shadow: 0 0 15px rgba(255, 0, 0, 0.3); margin-bottom: 20px;
+        }
+
+        .virus-txt {
+            color: var(--red); font-size: 11px; line-height: 1.2;
+            text-transform: uppercase; margin-bottom: 2px;
+            font-family: 'Courier New', monospace;
+            animation: flicker 0.1s infinite alternate;
+        }
+
+@keyframes flicker { 0% { opacity: 0.8; } 100% { opacity: 1; } }
+
+        .bar-wrap { width: 75%; height: 12px; background: #111; border: 1px solid #333; }
+        #bar-fill { width: 0%; height: 100%; background: var(--red); box-shadow: 0 0 10px var(--red); transition: width 0.1s; }
+        #status-txt { color: var(--red); font-size: 10px; margin-top: 8px; letter-spacing: 3px; font-weight: bold; }
+
+        /* --- UI ELEMENTS --- */
+        .ui-screen {
+            position: absolute; inset: 0; z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: var(--panel); pointer-events: all;
+        }
+        .hidden { display: none !important; }
+        .btn {
+            background: var(--red); color: white; border: none;
+            padding: 15px 30px; font-size: 0.9rem; font-weight: 800;
+            border-radius: 12px; cursor: pointer; margin: 10px;
+            box-shadow: 0 5px 0 #b33939; transition: 0.1s; min-width: 160px;
+        }
+        .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b33939; }
+        #hud { position: absolute; top: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 40px; box-sizing: border-box; z-index: 50; pointer-events: none; }
+        .skin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 260px; overflow-y: auto; padding: 10px; }
+        .skin-card { background: #0d0d15; border: 2px solid #1a1a25; padding: 12px; border-radius: 12px; cursor: pointer; position: relative; }
+        .skin-card.selected { border-color: var(--blue); background: rgba(52,152,219,0.1); }
+        .skin-card.active { border-color: var(--green); }
+        .price-text { color: var(--gold); font-weight: bold; font-size: 0.8rem; margin-top: 4px; }
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+        .modal-box { width: 280px; background: #151520; border-radius: 25px; padding: 25px; text-align: center; border: 1px solid #333; }
+        
+    </style>
+</head>
+<body>
+    <div id="loading-screen">
+        <div id="terminal-box"></div>
+        <div class="bar-wrap"><div id="bar-fill"></div></div>
+        <div id="status-txt">LOADING GAME...</div>
+    </div>
+
+    <div id="hud" class="hidden">
+        <div>DEPTH: <span id="h-dist">0</span>m</div>
+        <div>ORBS: <span id="h-orbs">0</span></div>
+    </div>
+
+    <div id="m-main" class="ui-screen hidden">
+        <h1 style="font-size: 80px; color: var(--red); margin:0;">PIT</h1>
+        <p style="color: #444; letter-spacing: 6px; margin-bottom: 30px; font-weight:bold;">Development By ....</p>
+        <button class="btn" onclick="Engine.start()">START GAME</button>
+        <button class="btn btn-blue" onclick="UI.openShop(true)">SHOP</button>
+    </div>
+
+    <div id="m-shop" class="ui-screen hidden">
+        <h2 style="margin-top:0">SHOP</h2>
+        <p style="margin-bottom:10px">COIN: <span id="s-bal" style="color:var(--gold)">0</span></p>
+        <div class="shop-container">
+            <div id="preview-frame"><canvas id="p-cvs" width="110" height="110"></canvas></div>
+            <p style="font-size: 0.7rem; color: #555; margin-bottom: 5px;">KLIK 1X: PREVIEW | KLIK 2X: BELI/PAKAI</p>
+            <div class="skin-grid" id="skin-list"></div>
+        </div>
+        <button class="btn btn-gray" onclick="UI.openShop(false)">BACK</button>
+    </div>
+
+    <div id="modal" class="modal-overlay hidden">
+        <div class="modal-box">
+            <h3 id="mt" style="margin:0; color:var(--gold)">TITLE</h3>
+            <p id="md" style="color:#aaa; margin: 15px 0; font-size: 0.9rem;"></p>
+            <div id="ma" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+    </div>
+
+    <div id="m-over" class="ui-screen hidden">
+        <h1 style="color: var(--red); font-size: 50px; margin:0;">GAME OVER</h1>
+        <p>REACHED: <span id="f-dist" style="color:var(--gold)">0</span>m</p>
+        <button class="btn" onclick="Engine.start()">REPEAT</button>
+        <button class="btn btn-gray" onclick="location.reload()">MENU</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <script>
+        /** DATA SKIN **/
+        const SKINS = [
+            { name: 'Classic', price: 0, draw: (c,x,y,s)=>{c.beginPath(); c.arc(x,y,s,0,Math.PI*2); c.fill();} },
+            { name: 'Cube', price: 400, draw: (c,x,y,s)=>{c.fillRect(x-s,y-s,s*2,s*2);} },
+            { name: 'Delta', price: 1000, draw: (c,x,y,s)=>{c.beginPath(); c.moveTo(x,y-s-5); c.lineTo(x+s,y+s); c.lineTo(x-s,y+s); c.fill();} },
+            { name: 'Core', price: 2500, draw: (c,x,y,s)=>{c.beginPath(); c.arc(x,y,s,0,Math.PI*2); c.stroke(); c.beginPath(); c.arc(x,y,s/2,0,Math.PI*2); c.fill();} },
+            { name: 'Shard', price: 5500, draw: (c,x,y,s)=>{c.beginPath(); c.moveTo(x,y-s-8); c.lineTo(x+s+5,y); c.lineTo(x,y+s+8); c.lineTo(x-s-5,y); c.fill();} },
+            { name: 'Hexa', price: 10000, draw: (c,x,y,s)=>{c.beginPath(); for(let i=0;i<6;i++) c.lineTo(x+Math.cos(i*Math.PI/3)*s, y+Math.sin(i*Math.PI/3)*s); c.closePath(); c.fill();} },
+            { name: 'Cross', price: 22000, draw: (c,x,y,s)=>{c.fillRect(x-s,y-s/4,s*2,s/2); c.fillRect(x-s/4,y-s,s/2,s*2);} },
+            { name: 'Eye', price: 45000, draw: (c,x,y,s)=>{c.beginPath(); c.ellipse(x,y,s*1.3,s/1.2,0,0,Math.PI*2); c.fill(); c.fillStyle='#000'; c.beginPath(); c.arc(x,y,s/1.8,0,Math.PI*2); c.fill(); c.fillStyle='#fff';} },
+            { name: 'Aegis', price: 80000, draw: (c,x,y,s)=>{c.beginPath(); c.moveTo(x-s,y-s); c.quadraticCurveTo(x,y-s-10,x+s,y-s); c.lineTo(x+s,y+s); c.quadraticCurveTo(x,y+s+10,x-s,y+s); c.fill();} },
+            { name: 'Zenith', price: 150000, draw: (c,x,y,s)=>{c.beginPath(); c.arc(x,y,s,0,Math.PI*2); c.fill(); c.strokeStyle='#ff4757'; c.lineWidth=4; c.stroke(); c.lineWidth=1;} }
+        ];
+
+        const State = {
+            orbs: parseInt(localStorage.getItem('pit_v13_orbs')) || 0,
+            owned: JSON.parse(localStorage.getItem('pit_v13_owned')) || ['Classic'],
+            active: localStorage.getItem('pit_v13_active') || 'Classic',
+            preview: 'Classic',
+            save() {
+                localStorage.setItem('pit_v13_orbs', this.orbs);
+                localStorage.setItem('pit_v13_owned', JSON.stringify(this.owned));
+                localStorage.setItem('pit_v13_active', this.active);
+            }
+        };
+
+        /** UI LOGIC **/
+        const UI = {
+            lastClick: 0,
+            clickTarget: null,
+
+            openShop(open) {
+                document.getElementById('m-main').classList.toggle('hidden', open);
+                document.getElementById('m-shop').classList.toggle('hidden', !open);
+                if(open) { this.render(); this.startPv(); }
+            },
+
+            render() {
+                document.getElementById('s-bal').innerText = State.orbs;
+                const list = document.getElementById('skin-list');
+                list.innerHTML = '';
+                SKINS.forEach(s => {
+                    const owned = State.owned.includes(s.name);
+                    const active = State.active === s.name;
+                    const card = document.createElement('div');
+                    card.className = `skin-card ${State.preview === s.name ? 'selected' : ''} ${active ? 'active' : ''}`;
+                    card.innerHTML = `<strong>${s.name}</strong><div class="price-text">${owned ? (active ? 'ACTIVE' : 'OWNED') : s.price + ' ORBS'}</div>`;
+                    
+                    card.onclick = () => {
+                        const now = Date.now();
+                        // 1. Logika Preview (Single Click)
+                        State.preview = s.name;
+                        this.render();
+
+                        // 2. Logika Beli (Double Click)
+                        if (now - this.lastClick < 350 && this.clickTarget === s.name) {
+                            this.confirmPurchase(s);
+                        }
+                        this.lastClick = now;
+                        this.clickTarget = s.name;
+                    };
+                    list.appendChild(card);
+                });
+            },
+
+            confirmPurchase(s) {
+                const owned = State.owned.includes(s.name);
+                if(owned) {
+                    State.active = s.name; State.save(); this.render();
+                    return;
+                }
+                
+                this.showModal("Beli Skin?", `Apakah kamu ingin membeli ${s.name} seharga ${s.price} Orbs?`, "BELI", () => {
+                    if(State.orbs >= s.price) {
+                        State.orbs -= s.price;
+                        State.owned.push(s.name);
+                        State.active = s.name;
+                        State.save();
+                        this.render();
+                        this.showModal("SUKSES", "Skin berhasil dibeli dan dipasang!", null);
+                    } else {
+                        this.showModal("GAGAL", "Orbs tidak cukup untuk membeli skin ini!", null, null, true);
+                    }
+                });
+            },
+
+            showModal(t, d, btn, cb, isError = false) {
+                const m = document.getElementById('modal');
+                document.getElementById('mt').innerText = t;
+                document.getElementById('mt').style.color = isError ? 'var(--red)' : 'var(--gold)';
+                document.getElementById('md').innerText = d;
+                const area = document.getElementById('ma'); area.innerHTML = '';
+                
+                if(cb) {
+                    const y = document.createElement('button'); y.className="btn"; y.innerText=btn;
+                    y.onclick = () => { m.classList.add('hidden'); cb(); };
+                    const n = document.createElement('button'); n.className="btn btn-gray"; n.innerText="BATAL";
+                    n.onclick = () => m.classList.add('hidden');
+                    area.append(y, n);
+                } else {
+                    const ok = document.createElement('button'); ok.className="btn btn-blue"; ok.innerText="OK";
+                    ok.onclick = () => m.classList.add('hidden');
+                    area.appendChild(ok);
+                }
+                m.classList.remove('hidden');
+            },
+
+            startPv() {
+                const pc = document.getElementById('p-cvs');
+                const pctx = pc.getContext('2d');
+                const run = () => {
+                    if(document.getElementById('m-shop').classList.contains('hidden')) return;
+                    pctx.setTransform(1, 0, 0, 1, 0, 0);
+                    pctx.clearRect(0, 0, pc.width, pc.height);
+                    pctx.translate(pc.width/2, pc.height/2);
+                    pctx.rotate(Date.now()/800);
+                    pctx.fillStyle = 'white'; pctx.strokeStyle = 'white';
+                    SKINS.find(sk => sk.name === State.preview).draw(pctx, 0, 0, 28);
+                    requestAnimationFrame(run);
+                }; run();
+            }
+        };
+
+        /** GAME ENGINE **/
+        const Engine = {
+            cvs: document.getElementById('gameCanvas'),
+            ctx: document.getElementById('gameCanvas').getContext('2d'),
+            playing: false, dist: 0, sOrbs: 0,
+            p: null, obs: [], bg: [], txts: [],
+            plat: { on: false, y: 0, w: 200, h: 25 },
+
+            start() {
+                this.cvs.width = window.innerWidth; this.cvs.height = window.innerHeight;
+                this.playing = true; this.dist = 0; this.sOrbs = 0; this.obs = []; this.txts = [];
+                this.bg = Array.from({length: 40}, () => ({ x: Math.random()*this.cvs.width, y: Math.random()*this.cvs.height, v: Math.random()*2+2 }));
+                this.p = { x: this.cvs.width/2, y: this.cvs.height/2, tx: this.cvs.width/2, s: 16 };
+                this.plat.on = true; this.plat.y = this.cvs.height/2 + 30; this.p.y = this.plat.y - 20;
+                
+                document.querySelectorAll('.ui-screen').forEach(l => l.classList.add('hidden'));
+                document.getElementById('hud').classList.remove('hidden');
+                
+                setTimeout(() => { this.plat.on = false; this.spawn(); }, 3000);
+                this.loop();
+            },
+
+            spawn() {
+                if(!this.playing || this.plat.on) return;
+                const gap = 160 - Math.min(85, this.dist/800);
+                const gx = Math.random() * (this.cvs.width - gap);
+                this.obs.push({ y: this.cvs.height, gx, gw: gap, type: 'wall' });
+
+                // Multi-Orb Spawning
+                const count = Math.floor(Math.random() * 5) + 1;
+                for(let i=0; i<count; i++) {
+                    setTimeout(() => {
+                        if(this.playing) {
+                            const buffer = 35;
+                            const sMin = gx + buffer;
+                            const sMax = gx + gap - buffer;
+                            let orbX = (sMax <= sMin) ? gx + (gap/2) : sMin + (Math.random() * (sMax-sMin));
+                            this.obs.push({ x: orbX, y: this.cvs.height + 250 + (i*45), type: 'orb', val: Math.floor(Math.random()*40)+5 });
+                        }
+                    }, 800 + (i*150));
+                }
+                setTimeout(() => this.spawn(), Math.max(450, 1600 - this.dist/25));
+            },
+
+            loop() {
+                if(!this.playing) return;
+                const c = this.ctx;
+                c.fillStyle = '#010105'; c.fillRect(0,0,this.cvs.width,this.cvs.height);
+
+                this.bg.forEach(s => {
+                    s.y -= s.v * (this.plat.on ? 0.4 : 4.5);
+                    if(s.y < 0) s.y = this.cvs.height;
+                    c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(s.x, s.y, 2, 2);
+                });
+
+                if(!this.plat.on) this.dist++;
+                document.getElementById('h-dist').innerText = Math.floor(this.dist/10);
+                document.getElementById('h-orbs').innerText = this.sOrbs;
+                
+                if(this.plat.on) this.p.tx = this.cvs.width/2;
+                this.p.x += (this.p.tx - this.p.x) * 0.15;
+
+                if(this.plat.on) {
+                    c.fillStyle = '#ff4757'; c.fillRect(this.cvs.width/2-this.plat.w/2, this.plat.y, this.plat.w, this.plat.h);
+                    c.strokeStyle = 'white'; c.strokeRect(this.cvs.width/2-this.plat.w/2, this.plat.y, this.plat.w, this.plat.h);
+                }
+
+                this.obs.forEach((o, i) => {
+                    o.y -= 7.5 + (this.dist/4000);
+                    if(o.type === 'wall') {
+                        c.fillStyle = '#ff4757'; c.fillRect(0, o.y, o.gx, 30); c.fillRect(o.gx+o.gw, o.y, this.cvs.width, 30);
+                        if(Math.abs(this.p.y - (o.y + 15)) < 25 && (this.p.x < o.gx || this.p.x > o.gx+o.gw)) this.die();
+                    } else {
+                        c.fillStyle = '#f1c40f'; c.beginPath(); c.arc(o.x, o.y, 12, 0, Math.PI*2); c.fill();
+                        if(Math.hypot(this.p.x - o.x, this.p.y - o.y) < 35) {
+                            this.sOrbs += o.val; State.orbs += o.val;
+                            this.txts.push({ x: o.x, y: o.y, v: o.val, a: 1 });
+                            this.obs.splice(i, 1); State.save();
+                        }
+                    }
+                    if(o.y < -100) this.obs.splice(i, 1);
+                });
+
+                this.txts.forEach((t, i) => {
+                    c.fillStyle = `rgba(46, 204, 113, ${t.a})`;
+                    c.font = `bold ${18 + t.v/3}px Arial`;
+                    c.fillText(`+${t.v}`, t.x, t.y);
+                    t.y -= 2.5; t.a -= 0.02;
+                    if(t.a <= 0) this.txts.splice(i, 1);
+                });
+
+                c.fillStyle = 'white'; c.strokeStyle = 'white';
+                SKINS.find(s => s.name === State.active).draw(c, this.p.x, this.p.y, this.p.s);
+                requestAnimationFrame(() => this.loop());
+            },
+
+            die() {
+                this.playing = false; State.save();
+                document.getElementById('m-over').classList.remove('hidden');
+                document.getElementById('f-dist').innerText = Math.floor(this.dist/10);
+            }
+        };
+
+        window.addEventListener('mousemove', e => { if(Engine.p && !Engine.plat.on) Engine.p.tx = e.clientX; });
+        window.addEventListener('touchmove', e => { if(Engine.p && !Engine.plat.on) Engine.p.tx = e.touches[0].clientX; });
+              // DATA VIRUS UNTUK LOADING SCREEN
+        const VIRUS_LOGS = [
+            "INJECTING: 'TR0J4N_PIT_V15'", "ERROR_666: SOUL_NOT_FOUND", "MALWARE_OVERRIDE_SUCCESSFUL",
+            "CRITICAL: GRAVITY_INTEGRITY_0%", "INJECTING_MALWARE_TO_CORE...", "WARNING: PILOT_SANITY_LOW",
+            "STEALING_USER_DATA... ENCRYPTED", "EXECUTING: RANSOM_ORB.EXE", "ALERT: SOMETHING_IS_WATCHING",
+            "BYPASSING_FIREWALL... OK", "STOLEN_ORBS_ENCRYPTED", "PREPARING_YOUR_GRAVE...",
+            "SEGMENTATION_FAULT_0xDEAD", "CORRUPTING_SYSTEM_FILES... 66%", "NO_EXIT_FOUND_IN_THE_PIT"
+        ];
+
+        // LOGIKA LOADER
+        const Loader = {
+            prog: 0,
+            start() {
+                const term = document.getElementById('terminal-box');
+                const bar = document.getElementById('bar-fill');
+                
+                const timer = setInterval(() => {
+                    this.prog += Math.random() * 2.5;
+                    bar.style.width = Math.min(this.prog, 100) + '%';
+                    
+                    // Add virus logs
+                    const line = document.createElement('div');
+                    line.className = 'virus-txt';
+                    line.innerText = `> ${VIRUS_LOGS[Math.floor(Math.random()*VIRUS_LOGS.length)]}`;
+                    term.appendChild(line);
+                    if(term.childNodes.length > 30) term.removeChild(term.firstChild);
+                    term.scrollTop = term.scrollHeight;
+
+                    if(this.prog >= 100) {
+                        clearInterval(timer);
+                        setTimeout(() => {
+                            document.getElementById('loading-screen').classList.add('hidden');
+                            document.getElementById('m-main').classList.remove('hidden');
+                        }, 500);
+                    }
+                }, 60);
+            }
+        };
+
+        // GANTI WINDOW ONLOAD LAMA DENGAN INI
+        window.onload = () => {
+            Engine.cvs.width = window.innerWidth; 
+            Engine.cvs.height = window.innerHeight;
+            document.getElementById('s-bal').innerText = State.orbs;
+            Loader.start(); // Jalankan loading screen otomatis
+        };
+        
+    </script>
+</body>
+</html>

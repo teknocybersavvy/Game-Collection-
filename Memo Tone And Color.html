@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Memo Real-Time</title>
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            --accent: #6c5ce7;
+            --tile-red: #ff7675;
+            --tile-blue: #74b9ff;
+            --tile-green: #55efc4;
+            --tile-yellow: #ffeaa7;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; padding: 0;
+            background: var(--bg-gradient);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; color: #2d3436;
+        }
+
+        /* --- HEADER --- */
+        .header {
+            position: absolute; top: 40px; text-align: center; z-index: 10;
+        }
+        .score-box { font-size: 3.5rem; font-weight: 900; color: var(--accent); margin: 0; line-height: 1; }
+        .best-label { font-size: 0.8rem; font-weight: 800; color: #636e72; text-transform: uppercase; letter-spacing: 2px; margin-top: 8px; }
+        #best-header { color: #2d3436; transition: all 0.3s ease; }
+        
+        /* Animasi kalau Best pecah rekor */
+        .new-record { color: #00b894 !important; transform: scale(1.1); display: inline-block; }
+
+        /* --- GAME GRID --- */
+        .game-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            width: 85%; max-width: 320px;
+            margin-top: 60px;
+        }
+
+        .tile {
+            aspect-ratio: 1;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            background: white;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05), inset 0 -5px 0 rgba(0,0,0,0.1);
+        }
+
+        .tile.red { background-color: var(--tile-red); }
+        .tile.blue { background-color: var(--tile-blue); }
+        .tile.green { background-color: var(--tile-green); }
+        .tile.yellow { background-color: var(--tile-yellow); }
+
+        .tile.active {
+            transform: scale(0.92);
+            filter: brightness(1.2);
+            box-shadow: 0 0 40px white;
+            z-index: 2;
+        }
+
+        /* --- OVERLAYS --- */
+        .overlay {
+            position: absolute; inset: 0;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; padding: 30px;
+        }
+
+        .card {
+            background: white;
+            padding: 40px 30px;
+            border-radius: 35px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.1);
+            width: 100%; max-width: 320px;
+            text-align: center;
+        }
+
+        h1 { margin: 0; font-size: 3rem; font-weight: 900; letter-spacing: -2px; }
+        
+        .result-info { margin: 20px 0 30px; }
+        .result-main { font-size: 1.3rem; font-weight: 800; display: block; margin-bottom: 5px; }
+        .result-best { font-size: 0.95rem; color: #636e72; display: block; font-weight: 600; }
+
+        .btn-play {
+            background: var(--accent);
+            color: white; border: none;
+            width: 100%; padding: 18px;
+            font-size: 1.1rem; font-weight: 800;
+            border-radius: 22px; cursor: pointer;
+            box-shadow: 0 6px 0 #4834d4;
+            transition: 0.1s;
+        }
+        .btn-play:active { transform: translateY(4px); box-shadow: 0 2px 0 #4834d4; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div id="score-txt" class="score-box">0</div>
+        <div class="best-label">BEST: <span id="best-header">0</span></div>
+    </div>
+
+    <div class="game-grid">
+        <div class="tile red" id="t0" onclick="Game.handleInput(0)"></div>
+        <div class="tile blue" id="t1" onclick="Game.handleInput(1)"></div>
+        <div class="tile green" id="t2" onclick="Game.handleInput(2)"></div>
+        <div class="tile yellow" id="t3" onclick="Game.handleInput(3)"></div>
+    </div>
+
+    <div id="screen-start" class="overlay">
+        <div class="card">
+            <h1>MEMO.</h1>
+            <div style="height: 40px;"></div>
+            <button class="btn-play" onclick="Game.start()">MULAI GAME</button>
+        </div>
+    </div>
+
+    <div id="screen-fail" class="overlay hidden">
+        <div class="card">
+            <h1 style="color: var(--tile-red); font-size: 2.2rem;">GAME OVER</h1>
+            <div class="result-info">
+                <span id="final-score-txt" class="result-main">Skor mu mencapai 0</span>
+                <span id="final-best-txt" class="result-best">High Score: 0</span>
+            </div>
+            <button class="btn-play" onclick="Game.start()">COBA LAGI</button>
+        </div>
+    </div>
+
+<script>
+    const AudioEngine = {
+        ctx: null,
+        notes: [261.6, 293.7, 329.6, 349.2], 
+        init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+        play(id) {
+            this.init();
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(this.notes[id], this.ctx.currentTime);
+            gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.6);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(); osc.stop(this.ctx.currentTime + 0.6);
+        }
+    };
+
+    const Game = {
+        seq: [], playerSeq: [], score: 0, canInput: false,
+
+        init() {
+            const savedBest = localStorage.getItem('memoBest') || 0;
+            document.getElementById('best-header').innerText = savedBest;
+        },
+
+        start() {
+            AudioEngine.init();
+            this.seq = [];
+            this.score = 0;
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('screen-fail').classList.add('hidden');
+            document.getElementById('best-header').classList.remove('new-record');
+            this.nextRound();
+        },
+
+        nextRound() {
+            this.playerSeq = [];
+            this.canInput = false;
+            
+            // --- LOGIKA REAL-TIME BEST ---
+            this.updateScores();
+            
+            this.seq.push(Math.floor(Math.random() * 4));
+            setTimeout(() => this.showSeq(), 800);
+        },
+
+        updateScores() {
+            document.getElementById('score-txt').innerText = this.score;
+            
+            let currentBest = parseInt(localStorage.getItem('memoBest') || 0);
+            
+            if (this.score > currentBest) {
+                // Simpan rekor baru secara real-time
+                localStorage.setItem('memoBest', this.score);
+                const bestEl = document.getElementById('best-header');
+                bestEl.innerText = this.score;
+                bestEl.classList.add('new-record'); // Kasih efek hijau biar asyik
+            }
+        },
+
+        async showSeq() {
+            for (let id of this.seq) {
+                await this.flash(id);
+                await new Promise(r => setTimeout(r, 200));
+            }
+            this.canInput = true;
+        },
+
+        flash(id) {
+            return new Promise(r => {
+                const el = document.getElementById('t' + id);
+                AudioEngine.play(id);
+                el.classList.add('active');
+                setTimeout(() => { el.classList.remove('active'); r(); }, 400);
+            });
+        },
+
+        handleInput(id) {
+            if (!this.canInput) return;
+            this.flash(id);
+            this.playerSeq.push(id);
+            const idx = this.playerSeq.length - 1;
+
+            if (this.playerSeq[idx] !== this.seq[idx]) {
+                this.gameOver();
+                return;
+            }
+
+            if (this.playerSeq.length === this.seq.length) {
+                this.score++;
+                this.canInput = false;
+                setTimeout(() => this.nextRound(), 1000);
+            }
+        },
+
+        gameOver() {
+            this.canInput = false;
+            const finalBest = localStorage.getItem('memoBest') || 0;
+            
+            document.getElementById('final-score-txt').innerText = `Skor mu mencapai ${this.score}`;
+            document.getElementById('final-best-txt').innerText = `High Score: ${finalBest}`;
+            document.getElementById('screen-fail').classList.remove('hidden');
+        }
+    };
+
+    Game.init();
+</script>
+</body>
+</html>

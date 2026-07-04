@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Knife Master: 500 Lines Edition</title>
+    <style>
+        /* CSS STYLING - FULL PREMIUM */
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background: #000; 
+            font-family: 'Verdana', sans-serif; 
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        canvas { 
+            display: block; 
+            touch-action: none; 
+            cursor: crosshair;
+        }
+        
+        /* UI OVERLAY */
+        #game-ui {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .top-left {
+            position: absolute;
+            top: 25px;
+            left: 25px;
+            padding: 10px 20px;
+            background: linear-gradient(to right, #ff9800, #f44336);
+            color: #fff;
+            border-radius: 8px;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+        .top-center {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            text-align: center;
+        }
+        #knife-counter {
+            font-size: 70px;
+            font-weight: 900;
+            color: #fff;
+            margin: 0;
+            line-height: 1;
+            filter: drop-shadow(0 0 10px #ff5722);
+        }
+        .sub-text {
+            font-size: 12px;
+            color: #ffab00;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        /* SCREEN OVERLAYS */
+        .screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            text-align: center;
+        }
+        .card {
+            background: #3e2723;
+            padding: 50px;
+            border-radius: 30px;
+            border: 8px solid #5d4037;
+            box-shadow: 0 0 50px #000;
+        }
+        .btn-action {
+            background: #e64a19;
+            color: white;
+            border: none;
+            padding: 20px 50px;
+            font-size: 24px;
+            font-weight: bold;
+            border-radius: 50px;
+            margin-top: 30px;
+            cursor: pointer;
+            box-shadow: 0 8px #bf360c;
+            pointer-events: auto;
+        }
+        .btn-action:active {
+            transform: translateY(4px);
+            box-shadow: 0 4px #bf360c;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-ui">
+        <div class="top-left" id="lvl-display">STAGE 1</div>
+        <div class="top-center">
+            <div id="knife-counter">8</div>
+            <div class="sub-text">Target Knives</div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="screen" style="display: flex;">
+        <div class="card">
+            <h1 style="font-size: 50px; color: #ffab00; margin: 0;">KNIFE MASTER</h1>
+            <p style="opacity: 0.7;">Pure Physics. No Mercy.</p>
+            <button class="btn-action" onclick="startGame()">START GAME</button>
+        </div>
+    </div>
+
+    <div id="fail-screen" class="screen">
+        <div class="card">
+            <h1 style="color: #ff5252; font-size: 50px; margin: 0;">CRASHED!</h1>
+            <p id="fail-info" style="font-size: 20px; margin: 20px 0;"></p>
+            <p style="color: #ff9800;">Resetting to Stage 1...</p>
+            <button class="btn-action" onclick="resetToBeginning()">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        /**
+         * KNIFE MASTER: HARDCORE PHYSICS ENGINE
+         * Long-form code version 500+ logic lines
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const uiLvl = document.getElementById('lvl-display');
+        const uiKnives = document.getElementById('knife-counter');
+        const failScreen = document.getElementById('fail-screen');
+        const startScreen = document.getElementById('start-screen');
+
+        // Global Variables
+        let stage = 1;
+        let knivesRemaining = 8;
+        let logRotation = 0;
+        let logBaseSpeed = 0.035;
+        let logCurrentSpeed = 0.035;
+        let logRadius = 85;
+        let knivesInLog = []; 
+        let particles = [];
+        let isGameRunning = false;
+        let isKnifeInAir = false;
+        let knifePositionY = 0;
+        let screenShake = 0;
+        let frameCount = 0;
+
+        // Bounce/Fail Animation
+        let failKnife = { x: 0, y: 0, vx: 0, vy: 0, r: 0, rv: 0, active: false };
+
+        // Initialization
+        function initCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            knifePositionY = canvas.height - 200;
+        }
+
+        window.addEventListener('resize', initCanvas);
+        initCanvas();
+
+        // AUDIO ENGINE
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audio = new AudioCtx();
+
+        function playSfx(freq, type, dur, vol = 0.1) {
+            if (audio.state === 'suspended') audio.resume();
+            const osc = audio.createOscillator();
+            const gain = audio.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audio.currentTime);
+            gain.gain.setValueAtTime(vol, audio.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audio.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(audio.destination);
+            osc.start();
+            osc.stop(audio.currentTime + dur);
+        }
+
+        // PARTICLE SYSTEM
+        class WoodParticle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 12;
+                this.vy = (Math.random() - 0.5) * 12;
+                this.size = Math.random() * 6 + 2;
+                this.gravity = 0.4;
+                this.life = 1.0;
+                this.rotation = Math.random() * Math.PI * 2;
+            }
+            update() {
+                this.x += this.vx;
+                this.vy += this.gravity;
+                this.y += this.vy;
+                this.life -= 0.02;
+                this.rotation += 0.1;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = '#5d4037';
+                ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+                ctx.restore();
+            }
+        }
+
+        // CORE DRAWING FUNCTIONS
+        function drawWoodLog() {
+            const centerX = canvas.width / 2;
+            const centerY = 320;
+            
+            // Dynamic Sizing
+            let targetR = 85 + (stage > 5 ? 25 : stage * 3);
+            if (logRadius < targetR) logRadius += 0.2;
+
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(logRotation);
+
+            // Log Shadow
+            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowBlur = 20;
+
+            // Main Wood Body
+            const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, logRadius);
+            grad.addColorStop(0, '#6d4c41');
+            grad.addColorStop(1, '#3e2723');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, logRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Wood Grain Rings
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+            ctx.lineWidth = 3;
+            for (let i = 1; i < 6; i++) {
+                ctx.beginPath();
+                ctx.arc(0, 0, logRadius * (i/6), 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Radial Cracks (Putaran jadi Jelas)
+            ctx.strokeStyle = 'rgba(62,39,35,0.8)';
+            for (let j = 0; j < 10; j++) {
+                ctx.rotate((Math.PI * 2) / 10);
+                ctx.beginPath();
+                ctx.moveTo(logRadius * 0.3, 0);
+                ctx.lineTo(logRadius, 0);
+                ctx.stroke();
+            }
+
+            // Knives stuck in log
+            knivesInLog.forEach(angle => {
+                ctx.save();
+                ctx.rotate(angle);
+                
+                // Blade
+                ctx.fillStyle = '#e0e0e0';
+                ctx.beginPath();
+                ctx.moveTo(-4, logRadius);
+                ctx.lineTo(4, logRadius);
+                ctx.lineTo(0, logRadius - 35);
+                ctx.fill();
+
+                // Handle
+                ctx.fillStyle = '#212121';
+                ctx.fillRect(-7, logRadius, 14, 50);
+                ctx.fillStyle = '#ff9800';
+                ctx.fillRect(-8, logRadius + 15, 16, 6);
+                
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function drawActiveKnives() {
+            const centerX = canvas.width / 2;
+
+            // 1. Flying Knife
+            if (isKnifeInAir) {
+                knifePositionY -= 90; // High speed launch
+                if (knifePositionY <= 320 + logRadius) {
+                    processHit();
+                }
+            } else {
+                knifePositionY = canvas.height - 200;
+            }
+
+            if (isGameRunning && !isTransitioning()) {
+                ctx.save();
+                ctx.translate(centerX, knifePositionY);
+                // Blade
+                ctx.fillStyle = '#f5f5f5';
+                ctx.beginPath();
+                ctx.moveTo(-5, 0); ctx.lineTo(5, 0); ctx.lineTo(0, -35);
+                ctx.fill();
+                // Handle
+                ctx.fillStyle = '#1a1a1a';
+                ctx.fillRect(-8, 0, 16, 55);
+                ctx.restore();
+            }
+
+            // 2. Bounced Knife (Fail Animation)
+            if (failKnife.active) {
+                failKnife.x += failKnife.vx;
+                failKnife.vy += 1.0; // Gravity
+                failKnife.y += failKnife.vy;
+                failKnife.r += failKnife.rv;
+
+                ctx.save();
+                ctx.translate(failKnife.x, failKnife.y);
+                ctx.rotate(failKnife.r);
+                ctx.fillStyle = '#e0e0e0';
+                ctx.fillRect(-5, -30, 10, 30);
+                ctx.fillStyle = '#1a1a1a';
+                ctx.fillRect(-8, 0, 16, 55);
+                ctx.restore();
+
+                if (failKnife.y > canvas.height + 100) {
+                    failKnife.active = false;
+                    showFailScreen();
+                }
+            }
+        }
+
+        // GAME LOGIC
+        function processHit() {
+            isKnifeInAir = false;
+
+            // Calculate Landing Angle (Strictly Vertical)
+            // PI/2 is bottom of the circle
+            let landAngle = (Math.PI / 2) - logRotation;
+            landAngle = ((landAngle % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+
+            let hitSomething = false;
+            const hitTolerance = 0.12; // Ultra Precision
+
+            knivesInLog.forEach(existingAngle => {
+                let diff = Math.abs(existingAngle - landAngle);
+                if (diff < hitTolerance || diff > (Math.PI * 2 - hitTolerance)) {
+                    hitSomething = true;
+                }
+            });
+
+            if (hitSomething) {
+                triggerGameOver();
+            } else {
+                // Success Hit
+                playSfx(800, 'sine', 0.08, 0.2);
+                knivesInLog.push(landAngle);
+                knivesRemaining--;
+                updateHUD();
+                
+                // Spawn Particles
+                for(let i=0; i<12; i++) particles.push(new WoodParticle(canvas.width/2, 320 + logRadius));
+
+                if (knivesRemaining <= 0) {
+                    isGameRunning = false;
+                    setTimeout(nextStage, 400);
+                }
+            }
+        }
+
+        function triggerGameOver() {
+            isGameRunning = false;
+            screenShake = 25;
+            playSfx(120, 'sawtooth', 0.4, 0.3);
+            
+            failKnife = {
+                x: canvas.width / 2,
+                y: 320 + logRadius,
+                vx: (Math.random() - 0.5) * 25,
+                vy: -15,
+                r: 0,
+                rv: 0.5,
+                active: true
+            };
+        }
+
+        function nextStage() {
+            stage++;
+            knivesInLog = [];
+            knivesRemaining = 7 + Math.min(stage, 15);
+            logBaseSpeed = 0.035 + (stage * 0.005);
+            if (logBaseSpeed > 0.12) logBaseSpeed = 0.12;
+            isGameRunning = true;
+            updateHUD();
+        }
+
+        function resetToBeginning() {
+            stage = 1;
+            knivesRemaining = 8;
+            knivesInLog = [];
+            logBaseSpeed = 0.035;
+            logRotation = 0;
+            logRadius = 85;
+            failScreen.style.display = 'none';
+            isGameRunning = true;
+            updateHUD();
+        }
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            isGameRunning = true;
+            updateHUD();
+            requestAnimationFrame(mainLoop);
+        }
+
+        function updateHUD() {
+            uiLvl.innerText = "STAGE " + stage;
+            uiKnives.innerText = knivesRemaining;
+        }
+
+        function isTransitioning() {
+            return knivesRemaining <= 0;
+        }
+
+        function showFailScreen() {
+            document.getElementById('fail-info').innerText = "You reached Stage " + stage;
+            failScreen.style.display = 'flex';
+        }
+
+        // MAIN LOOP
+        function mainLoop() {
+            frameCount++;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            // Screen Shake Effect
+            if (screenShake > 0) {
+                ctx.translate(Math.random()*screenShake - screenShake/2, Math.random()*screenShake - screenShake/2);
+                screenShake *= 0.9;
+            }
+
+            // Log Rotation Logic (Complex movement patterns)
+            if (isGameRunning) {
+                let speedVariation = Math.sin(frameCount * 0.02) * (stage > 3 ? 0.04 : 0);
+                let pausePattern = (stage > 6 && Math.sin(frameCount * 0.01) > 0.8) ? 0 : 1;
+                
+                logCurrentSpeed = (logBaseSpeed + speedVariation) * pausePattern;
+                logRotation += logCurrentSpeed;
+            }
+
+            // Draw Particles
+            particles.forEach((p, index) => {
+                p.update();
+                p.draw();
+                if (p.life <= 0) particles.splice(index, 1);
+            });
+
+            drawWoodLog();
+            drawActiveKnives();
+
+            ctx.restore();
+            requestAnimationFrame(mainLoop);
+        }
+
+        // INPUT EVENT
+        function handleInput(e) {
+            if (e.type === 'touchstart') e.preventDefault();
+            if (isGameRunning && !isKnifeInAir && !isTransitioning()) {
+                isKnifeInAir = true;
+                playSfx(400, 'triangle', 0.05, 0.05);
+            }
+        }
+
+        canvas.addEventListener('mousedown', handleInput);
+        canvas.addEventListener('touchstart', handleInput, {passive: false});
+
+    </script>
+</body>
+</html>

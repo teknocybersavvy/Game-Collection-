@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pastel Catch! - Avoid & Collect</title>
+  <style>
+    :root {
+      --bg: #F0F2F5;
+      --menu-bg: #EDE2FF;
+      --ink: #2f3341;
+      --card: rgba(255, 255, 255, 0.9);
+      --line: rgba(255, 255, 255, 0.98);
+      --accent: #8c9dff;
+      --danger: #FF0033;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+      color: var(--ink);
+      touch-action: none;
+    }
+
+    #app { position: fixed; inset: 0; background: var(--menu-bg); }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+    .hud {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 5;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .pill {
+      background: rgba(255,255,255,0.82);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+      backdrop-filter: blur(3px);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: transparent;
+    }
+
+    .card {
+      width: min(92vw, 420px);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.08);
+      backdrop-filter: blur(4px);
+    }
+
+    .title {
+      margin: 0 0 8px;
+      font-size: 32px;
+      font-weight: 900;
+      color: #4d5578;
+    }
+
+    .subtitle {
+      margin: 8px 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #5c6483;
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 14px;
+      margin-top: 8px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    .btn.secondary { background: #97adb5; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="hud">
+      <div class="pill">Skor: <span id="scoreText">0</span></div>
+      <div class="pill">High: <span id="highText">0</span></div>
+    </div>
+
+    <div id="menuOverlay" class="overlay">
+      <div class="card">
+        <h1 class="title">Pastel Catch!</h1>
+        <p class="subtitle">Skor Tertinggi: <span id="menuHighText">0</span></p>
+        <button id="startBtn" class="btn">MULAI BERMAIN</button>
+      </div>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="card">
+        <h2 class="title" style="font-size:30px;">Game Over</h2>
+        <p class="subtitle">Skor Akhir: <span id="finalScoreText">0</span></p>
+        <p class="subtitle">Skor Tertinggi: <span id="finalHighText">0</span></p>
+        <button id="retryBtn" class="btn">Main Lagi</button>
+        <button id="menuBtn" class="btn secondary">Menu Utama</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const app = document.getElementById("app");
+
+    const scoreText = document.getElementById("scoreText");
+    const highText = document.getElementById("highText");
+    const menuHighText = document.getElementById("menuHighText");
+
+    const menuOverlay = document.getElementById("menuOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+
+    const finalScoreText = document.getElementById("finalScoreText");
+    const finalHighText = document.getElementById("finalHighText");
+
+    const startBtn = document.getElementById("startBtn");
+    const retryBtn = document.getElementById("retryBtn");
+    const menuBtn = document.getElementById("menuBtn");
+
+    const STORAGE_KEY = "pastel_avoid_collect_high_score";
+    const PASTEL_COLORS = ["#FFB7B2", "#B5EAD7", "#A8DADC"];
+    const BOMB_COLOR = "#FF0033";
+    const GAME_BG_COLORS = ["#DDF5E3", "#DDEBFF", "#D9F3EA"];
+
+    let W = 0, H = 0, DPR = 1;
+    let lastTs = 0;
+    let spawnTimer = 0;
+    let bgTimer = 0;
+    let currentBg = GAME_BG_COLORS[0];
+
+    const game = {
+      state: "menu",
+      score: 0,
+      highScore: 0,
+      catcher: { x: 0, y: 0, w: 110, h: 22, targetX: 0 },
+      items: [],
+      particles: [],
+      dragging: false
+    };
+
+    function loadHighScore() {
+      const v = Number(localStorage.getItem(STORAGE_KEY) || 0);
+      game.highScore = Number.isFinite(v) ? v : 0;
+    }
+
+    function saveHighScore() {
+      localStorage.setItem(STORAGE_KEY, String(game.highScore));
+    }
+
+    function updateUI() {
+      scoreText.textContent = game.score;
+      highText.textContent = game.highScore;
+      menuHighText.textContent = game.highScore;
+    }
+
+    function resize() {
+      W = innerWidth;
+      H = innerHeight;
+      DPR = Math.min(devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      canvas.style.width = W + "px";
+      canvas.style.height = H + "px";
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+      game.catcher.w = Math.max(92, Math.min(130, W * 0.26));
+      game.catcher.h = Math.max(20, Math.min(26, H * 0.035));
+      game.catcher.y = H - game.catcher.h - 22;
+      game.catcher.x = Math.min(Math.max(game.catcher.x, 0), W - game.catcher.w);
+      game.catcher.targetX = game.catcher.x;
+    }
+
+    function pickDifferentBg() {
+      let next = currentBg;
+      while (next === currentBg) next = GAME_BG_COLORS[(Math.random() * GAME_BG_COLORS.length) | 0];
+      currentBg = next;
+    }
+
+    function resetGame() {
+      game.score = 0;
+      game.items = [];
+      game.particles = [];
+      spawnTimer = 0;
+      bgTimer = 0;
+      pickDifferentBg();
+
+      game.catcher.x = W * 0.5 - game.catcher.w * 0.5;
+      game.catcher.targetX = game.catcher.x;
+      game.catcher.y = H - game.catcher.h - 22;
+
+      updateUI();
+    }
+
+    function startGame() {
+      resetGame();
+      game.state = "playing";
+      app.style.background = "transparent";
+      menuOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+    }
+
+    function goMenu() {
+      game.state = "menu";
+      app.style.background = "var(--menu-bg)";
+      menuOverlay.classList.remove("hidden");
+      gameOverOverlay.classList.add("hidden");
+      updateUI();
+    }
+
+    function triggerGameOver() {
+      game.state = "gameover";
+
+      if (game.score > game.highScore) {
+        game.highScore = game.score;
+        saveHighScore();
+      }
+
+      finalScoreText.textContent = game.score;
+      finalHighText.textContent = game.highScore;
+      updateUI();
+      gameOverOverlay.classList.remove("hidden");
+    }
+
+    function spawnItem() {
+      const bombChance = Math.min(0.18 + game.score * 0.002, 0.35);
+      const isBomb = Math.random() < bombChance;
+
+      const r = isBomb ? 11 : 10 + Math.random() * 2.5;
+      const x = r + Math.random() * (W - r * 2);
+      const y = -r - 8;
+      const speed = (isBomb ? 170 : 145) + Math.random() * 65 + game.score * 2.2;
+
+      game.items.push({
+        x, y, r,
+        vy: speed,
+        isBomb,
+        color: isBomb ? BOMB_COLOR : PASTEL_COLORS[(Math.random() * PASTEL_COLORS.length) | 0]
+      });
+    }
+
+    function spawnCollectEffect(x, y, color) {
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 50 + Math.random() * 80;
+        game.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35 + Math.random() * 0.2, color });
+      }
+    }
+
+    function updateSpawner(dt) {
+      const baseInterval = Math.max(0.52 - game.score * 0.01, 0.2);
+      spawnTimer += dt;
+      while (spawnTimer >= baseInterval) {
+        spawnTimer -= baseInterval;
+        spawnItem();
+        if (game.score >= 10 && Math.random() < 0.22) spawnItem();
+        if (game.score >= 22 && Math.random() < 0.30) spawnItem();
+      }
+    }
+
+    function updateCatcher(dt) {
+      const smooth = Math.min(1, dt * 18);
+      game.catcher.x += (game.catcher.targetX - game.catcher.x) * smooth;
+      game.catcher.x = Math.max(0, Math.min(W - game.catcher.w, game.catcher.x));
+    }
+
+    function isHitRectCircle(rx, ry, rw, rh, cx, cy, cr) {
+      const nx = Math.max(rx, Math.min(cx, rx + rw));
+      const ny = Math.max(ry, Math.min(cy, ry + rh));
+      const dx = cx - nx;
+      const dy = cy - ny;
+      return dx * dx + dy * dy <= cr * cr;
+    }
+
+    function updateItems(dt) {
+      const c = game.catcher;
+      for (let i = game.items.length - 1; i >= 0; i--) {
+        const it = game.items[i];
+        it.y += it.vy * dt;
+
+        if (isHitRectCircle(c.x, c.y, c.w, c.h, it.x, it.y, it.r)) {
+          if (it.isBomb) {
+            triggerGameOver();
+            return;
+          } else {
+            game.score += 1;
+            spawnCollectEffect(it.x, it.y, it.color);
+            game.items.splice(i, 1);
+            updateUI();
+            continue;
+          }
+        }
+
+        if (it.y - it.r > H + 8) game.items.splice(i, 1);
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = game.particles.length - 1; i >= 0; i--) {
+        const p = game.particles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.95;
+        p.vy *= 0.95;
+        if (p.life <= 0) game.particles.splice(i, 1);
+      }
+    }
+
+    function updateBgCycle(dt) {
+      bgTimer += dt;
+      if (bgTimer >= 4.5) {
+        bgTimer = 0;
+        pickDifferentBg();
+      }
+    }
+
+    function drawRoundedRect(x, y, w, h, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.fill();
+    }
+
+    function draw() {
+      const bg = game.state === "playing" || game.state === "gameover" ? currentBg : "#EDE2FF";
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      for (const it of game.items) {
+        ctx.fillStyle = it.color;
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!it.isBomb) {
+          ctx.fillStyle = "rgba(255,255,255,0.42)";
+          ctx.beginPath();
+          ctx.arc(it.x - it.r * 0.28, it.y - it.r * 0.28, it.r * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      for (const p of game.particles) {
+        ctx.globalAlpha = Math.max(0, p.life * 2.1);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      const c = game.catcher;
+      drawRoundedRect(c.x, c.y, c.w, c.h, 10, "#F7F8FA");
+      drawRoundedRect(c.x + 4, c.y + 4, c.w - 8, c.h - 8, 8, "#E9EDF2");
+    }
+
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.033);
+      lastTs = ts;
+
+      if (game.state === "playing") {
+        updateBgCycle(dt);
+        updateSpawner(dt);
+        updateCatcher(dt);
+        updateItems(dt);
+        updateParticles(dt);
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function setTargetFromX(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      game.catcher.targetX = x - game.catcher.w * 0.5;
+    }
+
+    function onPointerDown(e) {
+      if (game.state !== "playing") return;
+      game.dragging = true;
+      setTargetFromX(e.clientX);
+    }
+
+    function onPointerMove(e) {
+      if (!game.dragging || game.state !== "playing") return;
+      setTargetFromX(e.clientX);
+    }
+
+    function onPointerUp() {
+      game.dragging = false;
+    }
+
+    startBtn.addEventListener("click", startGame);
+    retryBtn.addEventListener("click", startGame);
+    menuBtn.addEventListener("click", goMenu);
+
+    canvas.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    window.addEventListener("pointercancel", onPointerUp, { passive: true });
+    window.addEventListener("resize", resize);
+
+    loadHighScore();
+    resize();
+    updateUI();
+    goMenu();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

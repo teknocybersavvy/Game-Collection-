@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Memory Master: 20 Themes Edition</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-back: #1e293b;
+            --accent: #38bdf8;
+            --success: #4ade80;
+            --error: #f43f5e;
+            --gold: #fbbf24;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background: var(--bg);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+
+        /* --- UI SCREENS --- */
+        .screen {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: var(--bg);
+            z-index: 100;
+            transition: 0.5s ease-in-out;
+            text-align: center;
+        }
+
+        .hidden { opacity: 0; pointer-events: none; visibility: hidden; transform: scale(1.1); }
+
+        h1 { font-size: 3.5rem; margin: 0; background: linear-gradient(to right, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.2; }
+        
+        .high-score-label { color: var(--gold); font-weight: bold; margin: 15px 0; font-size: 1.3rem; text-shadow: 0 0 10px rgba(251, 191, 36, 0.3); }
+
+        /* --- GAME ARENA --- */
+        #game-container { display: flex; flex-direction: column; align-items: center; }
+        
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            perspective: 1000px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        /* --- CARDS --- */
+        .card { width: 75px; height: 75px; cursor: pointer; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card.flipped { transform: rotateY(180deg); }
+        .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; justify-content: center; align-items: center; border-radius: 15px; font-size: 2.2rem; border: 2px solid rgba(255,255,255,0.1); }
+        .card-back { background: var(--card-back); color: var(--accent); }
+        .card-back::after { content: '?'; opacity: 0.2; font-weight: bold; }
+        .card-front { background: white; transform: rotateY(180deg); color: #000; }
+        .card.matched .card-front { background: var(--success); border-color: var(--success); box-shadow: 0 0 20px rgba(74, 222, 128, 0.5); }
+
+        /* --- BUTTONS --- */
+        .btn {
+            margin-top: 20px; padding: 16px 45px; font-size: 1.2rem; font-weight: bold;
+            background: var(--accent); border: none; border-radius: 50px; color: #0f172a;
+            cursor: pointer; transition: 0.3s; box-shadow: 0 10px 20px rgba(56, 189, 248, 0.3);
+        }
+        .btn:hover { transform: translateY(-3px); background: white; box-shadow: 0 15px 25px rgba(56, 189, 248, 0.5); }
+
+        #stats-bar { margin-bottom: 20px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-screen" class="screen">
+        <h1>MEMORY<br>MASTER</h1>
+        <div class="high-score-label">🏆 REKOR TERBAIK: <span id="high-score-val">0</span></div>
+        <button class="btn" onclick="startGame()">AYO MAIN!</button>
+    </div>
+
+    <div id="win-screen" class="screen hidden">
+        <h1 style="background: linear-gradient(to right, #4ade80, #22c55e); -webkit-background-clip: text;">BERHASIL! ✨</h1>
+        <p id="final-score" style="font-size: 1.6rem; margin: 10px 0;">Skor Kamu: 0</p>
+        <button class="btn" onclick="nextRound()">LANJUT LAGI</button>
+        <button class="btn" style="background: #64748b; margin-top: 15px; color: white;" onclick="showMenu()">KE MENU</button>
+    </div>
+
+    <div id="game-container">
+        <div id="stats-bar">
+            <div id="theme-display" style="color: var(--accent); font-weight: bold; text-transform: uppercase; letter-spacing: 1px;">Memuat...</div>
+            <div id="current-score" style="font-size: 2.2rem; font-weight: 900;">Skor: 0</div>
+        </div>
+        <div id="game-board"></div>
+    </div>
+
+    <script>
+        const themes = {
+            'Hewan Rimba': ['🦁', '🐯', '🐘', '🦒', '🦓', '🐺', '🐗', '🐍'],
+            'Buah Tropis': ['🥭', '🍍', '🥥', '🍉', '🍌', '🍓', '🍋', '🥝'],
+            'Luas Angkasa': ['🚀', '🪐', '👨‍🚀', '🛸', '☄️', '🌌', '🔭', '🛰️'],
+            'Hewan Laut': ['🐙', '🦈', '🐬', '🦀', '🐳', '🐡', '🐚', '🐠'],
+            'Jajanan ': ['🍦', '🍩', '🍪', '🎂', '🍰', '🧁', '🍫', '🍬'],
+            'Alat Musik': ['🎸', '🎹', '🎺', '🎻', '🥁', '🎷', '🪗', '🪕'],
+            'Alat Olahraga': ['⚽', '🏀', '🎾', '🏐', '🏸', '🥊', '🛹', '⛳'],
+            'Alat Tulis': ['✏️', '✒️', '📏', '✂️', '🎨', '📚', '📂', '🧪'],
+            'Elektronik': ['💻', '📱', '📷', '🎧', '📺', '🕹️', '⌚', '🖱️'],
+            'Kendaraan': ['🚗', '🚲', '🛵', '🚁', '🚂', '✈️', '⛵', '🚀'],
+            'Cuaca': ['☀️', '☁️', '⛈️', '❄️', '🌪️', '🌈', '🌊', '🔥'],
+            'Bunga ': ['🌹', '🌻', '🌷', '🌸', '🌼', '🍀', '🌵', '🍁'],
+            'Serangga ': ['🐝', '🦋', '🐞', '🐜', '🕷️', '🦂', '🦗', '🐌'],
+            ' Malam Hari': ['🌙', '⭐', '🦉', '🦇', '🕯️', '👻', '🎃', '🧛'],
+            'Barang Piknik ': ['⛺', '🌲', '🪵', '🔥', '⛰️', '🎒', '🛶', '🦌'],
+            'Emoji': ['😀', '🤣', '😎', '🥳', '😱', '😡', '🤔', '😴'],
+            'Simbol Kasih Sayang': ['❤️', '💖', '💍', '🧸', '💌', '🌹', '🥂', '🍫'],
+            'Fast Food': ['🍔', '🍕', '🍟', '🌭', '🌮', '🍗', '🥤', '🍦'],
+            ' Outfit ': ['👕', '👗', '👟', '🕶️', '👒', '🎒', '⌚', '🧣'],
+            'Negara ': ['🇮🇩', '🇲🇾', '🇧🇭','🏴‍☠️','🇨🇭','🇧🇻','🇧🇳','🇩🇰']
+        };
+
+        let cards = [], flipped = [], matches = 0, score = 0, lock = false;
+        let highScore = localStorage.getItem('mem_high_score_v2') || 0;
+        document.getElementById('high-score-val').textContent = highScore;
+
+        // --- AUDIO ENGINE ---
+        let audioCtx;
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            startBGM();
+        }
+
+        function playSound(freq, type, duration, vol) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0004, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function soundSuccess() {
+            playSound(523.25, 'sine', 0.1, 0.1); 
+            setTimeout(() => playSound(659.25, 'bass', 0.1, 0.1), 100); 
+        }
+
+        function soundError() {
+            playSound(110.00, 'sawtooth', 0.1, 0.5); 
+        }
+
+        function startBGM() {
+            const notes = [261.63, 293.66, 329.63, 349.23]; 
+            let step = 2;
+            setInterval(() => {
+                if (document.getElementById('menu-screen').classList.contains('hidden') && 
+                    document.getElementById('win-screen').classList.contains('hidden')) {
+                    playSound(notes[step % notes.length], 'square', 1, 0.2);
+                    step++;
+                }
+            }, 95);
+        }
+
+        // --- GAME LOGIC ---
+        function showMenu() {
+            document.getElementById('menu-screen').classList.remove('hidden');
+            document.getElementById('win-screen').classList.add('hidden');
+        }
+
+        function startGame() {
+            initAudio();
+            document.getElementById('menu-screen').classList.add('hidden');
+            score = 0;
+            document.getElementById('current-score').textContent = `Skor: 0`;
+            generateBoard();
+        }
+
+        function nextRound() {
+            document.getElementById('win-screen').classList.add('hidden');
+            generateBoard();
+        }
+
+        function generateBoard() {
+            matches = 0; flipped = []; lock = false;
+            const board = document.getElementById('game-board');
+            board.innerHTML = '';
+            
+            const themeKeys = Object.keys(themes);
+            const randomTheme = themeKeys[Math.floor(Math.random() * themeKeys.length)];
+            document.getElementById('theme-display').textContent = `Tema: ${randomTheme}`;
+
+            cards = [...themes[randomTheme], ...themes[randomTheme]].sort(() => Math.random() - 0.5);
+
+            cards.forEach(emoji => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    <div class="card-face card-back"></div>
+                    <div class="card-face card-front">${emoji}</div>
+                `;
+                card.dataset.val = emoji;
+                card.onclick = () => flip(card);
+                board.appendChild(card);
+            });
+        }
+
+        function flip(card) {
+            if (lock || card.classList.contains('flipped') || card.classList.contains('matched')) return;
+            
+            card.classList.add('flipped');
+            flipped.push(card);
+            playSound(440, 'sine', 0.1, 0.02); 
+
+            if (flipped.length === 2) {
+                lock = true;
+                const isMatch = flipped[0].dataset.val === flipped[1].dataset.val;
+                
+                setTimeout(() => {
+                    if (isMatch) {
+                        flipped.forEach(c => c.classList.add('matched'));
+                        score += 10;
+                        matches++;
+                        soundSuccess(); 
+                        if (matches === 8) endGame();
+                    } else {
+                        flipped.forEach(c => c.classList.remove('flipped'));
+                        score = Math.max(0, score - 2);
+                        soundError(); 
+                    }
+                    document.getElementById('current-score').textContent = `Skor: ${score}`;
+                    flipped = []; lock = false;
+                }, 700);
+            }
+        }
+
+        function endGame() {
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('mem_high_score_v2', highScore);
+                document.getElementById('high-score-val').textContent = highScore;
+            }
+            setTimeout(() => {
+                document.getElementById('final-score').textContent = `Skor Akhir: ${score}`;
+                document.getElementById('win-screen').classList.remove('hidden');
+            }, 1000);
+        }
+    </script>
+</body>
+</html>

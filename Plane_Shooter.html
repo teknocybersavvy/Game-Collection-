@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pastel Plane Shooter</title>
+  <style>
+    :root{
+      --bg1:#ffdfe7;
+      --bg2:#e8e7ff;
+      --bg3:#e8fff6;
+      --panel:#ffffffd9;
+      --ink:#344054;
+      --primary:#7c83fd;
+      --primary2:#5d66f6;
+      --danger:#ff7b7b;
+      --ok:#4acb8a;
+    }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+    html,body{
+      margin:0;padding:0;width:100%;height:100%;
+      font-family: ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial;
+      background: linear-gradient(135deg,var(--bg1),var(--bg2),var(--bg3));
+      color:var(--ink);
+      overflow:hidden;
+      touch-action:none;
+    }
+    #app{
+      position:relative;
+      width:100vw;
+      height:100dvh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:8px;
+    }
+    #gameWrap{
+      position:relative;
+      width:min(100vw - 16px, 540px);
+      aspect-ratio: 9 / 16;
+      max-height: calc(100dvh - 16px);
+      border-radius:16px;
+      overflow:hidden;
+      box-shadow:0 12px 30px rgba(0,0,0,.15);
+      background:#f7fbff;
+    }
+    canvas{
+      position:absolute; inset:0;
+      width:100%; height:100%;
+      display:block;
+      background:linear-gradient(180deg,#f9fdff,#eef8ff 60%,#e9f6ff);
+    }
+    .hud{
+      position:absolute; inset:0;
+      pointer-events:none;
+      padding:10px;
+      display:flex;
+      justify-content:space-between;
+      align-items:flex-start;
+      font-weight:700;
+      text-shadow:0 1px 0 #fff;
+    }
+    .chip{
+      background:#ffffffc9;
+      border:1px solid #ffffff;
+      border-radius:999px;
+      padding:6px 10px;
+      font-size:12px;
+      margin-right:6px;
+      box-shadow:0 6px 16px rgba(0,0,0,.08);
+    }
+    .overlay{
+      position:absolute; inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background:rgba(255,255,255,.68);
+      backdrop-filter: blur(4px);
+      z-index:10;
+      padding:16px;
+    }
+    .panel{
+      width:min(92%,380px);
+      background:var(--panel);
+      border:1px solid #fff;
+      border-radius:18px;
+      box-shadow:0 14px 26px rgba(0,0,0,.12);
+      padding:18px;
+      text-align:center;
+    }
+    h1{margin:0 0 8px;font-size:28px;color:#5d66f6}
+    h2{margin:0 0 8px;font-size:22px;color:#5d66f6}
+    p{margin:8px 0}
+    .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+    .btn{
+      border:0;border-radius:12px;padding:10px 14px;
+      background:var(--primary); color:#fff; font-weight:700;
+      cursor:pointer; min-width:120px;
+      box-shadow:0 8px 18px rgba(92,110,250,.35);
+    }
+    .btn:active{transform:translateY(1px)}
+    .btn.alt{background:#97a0ff}
+    .btn.ghost{background:#fff;color:#5d66f6;border:1px solid #dbe0ff;box-shadow:none}
+    .shopCard{
+      text-align:left;
+      background:#fff;
+      border:1px solid #edf0ff;
+      border-radius:12px;
+      padding:10px;
+      margin:8px 0;
+    }
+    .tiny{font-size:12px;opacity:.8}
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="gameWrap">
+    <canvas id="game"></canvas>
+
+    <div class="hud" id="hud" style="display:none;">
+      <div>
+        <span class="chip" id="hudLevel">Level 1</span>
+        <span class="chip" id="hudWave">Wave 1/2</span>
+      </div>
+      <div>
+        <span class="chip" id="hudGold">Gold 0</span>
+        <span class="chip" id="hudPower">Double: OFF</span>
+      </div>
+    </div>
+
+    <div class="overlay" id="menuOverlay" style="display:flex;">
+      <div class="panel">
+        <h1>Pastel Plane Shooter</h1>
+        <p><b>Gold:</b> <span id="menuGold">0</span></p>
+        <p><b>Level:</b> <span id="menuLevel">1</span></p>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="btnMain">MAIN</button>
+          <button class="btn alt" id="btnShop">TOKO UPGRADE</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="shopOverlay">
+      <div class="panel">
+        <h2>Toko Upgrade</h2>
+        <p><b>Gold:</b> <span id="shopGold">0</span></p>
+
+        <div class="shopCard">
+          <p><b>Upgrade Damage</b></p>
+          <p class="tiny">Level: <span id="dmgLv">1</span> | Harga: <span id="dmgCost">50</span> Gold</p>
+          <button class="btn" id="buyDmg">Beli Damage</button>
+        </div>
+
+        <div class="shopCard">
+          <p><b>Upgrade Kecepatan Peluru</b></p>
+          <p class="tiny">Level: <span id="spdLv">1</span> | Harga: <span id="spdCost">40</span> Gold</p>
+          <button class="btn" id="buySpd">Beli Bullet Speed</button>
+        </div>
+
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost" id="btnBackMenu1">Kembali ke Menu Utama</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="gameOverOverlay">
+      <div class="panel">
+        <h2>Game Over</h2>
+        <p>Level Terakhir: <b id="goLevel">1</b></p>
+        <p>Gold Saat Ini: <b id="goGold">0</b></p>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="btnRetry">Main Lagi</button>
+          <button class="btn ghost" id="btnBackMenu2">Menu Utama</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ====== STATE ======
+  const STATE_MENU = "STATE_MENU";
+  const STATE_SHOP = "STATE_SHOP";
+  const STATE_PLAYING = "STATE_PLAYING";
+  const STATE_GAMEOVER = "STATE_GAMEOVER";
+  let state = STATE_MENU;
+
+  // ====== STORAGE ======
+  const KEY = {
+    gold: "gold",
+    upgradeDamage: "upgradeDamage",
+    upgradeBulletSpeed: "upgradeBulletSpeed",
+    currentLevel: "currentLevel"
+  };
+
+  let gold = parseInt(localStorage.getItem(KEY.gold) || "0", 10);
+  let upgradeDamage = parseInt(localStorage.getItem(KEY.upgradeDamage) || "1", 10);
+  let upgradeBulletSpeed = parseInt(localStorage.getItem(KEY.upgradeBulletSpeed) || "1", 10);
+  let currentLevel = parseInt(localStorage.getItem(KEY.currentLevel) || "1", 10);
+
+  function saveProgress() {
+    localStorage.setItem(KEY.gold, String(gold));
+    localStorage.setItem(KEY.upgradeDamage, String(upgradeDamage));
+    localStorage.setItem(KEY.upgradeBulletSpeed, String(upgradeBulletSpeed));
+    localStorage.setItem(KEY.currentLevel, String(currentLevel));
+  }
+
+  // ====== DOM ======
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const hud = document.getElementById("hud");
+  const hudLevel = document.getElementById("hudLevel");
+  const hudWave = document.getElementById("hudWave");
+  const hudGold = document.getElementById("hudGold");
+  const hudPower = document.getElementById("hudPower");
+
+  const menuOverlay = document.getElementById("menuOverlay");
+  const shopOverlay = document.getElementById("shopOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+
+  const menuGold = document.getElementById("menuGold");
+  const menuLevel = document.getElementById("menuLevel");
+
+  const shopGold = document.getElementById("shopGold");
+  const dmgLv = document.getElementById("dmgLv");
+  const spdLv = document.getElementById("spdLv");
+  const dmgCost = document.getElementById("dmgCost");
+  const spdCost = document.getElementById("spdCost");
+
+  const goLevel = document.getElementById("goLevel");
+  const goGold = document.getElementById("goGold");
+
+  document.getElementById("btnMain").onclick = startGame;
+  document.getElementById("btnShop").onclick = () => setState(STATE_SHOP);
+  document.getElementById("btnBackMenu1").onclick = () => setState(STATE_MENU);
+  document.getElementById("btnBackMenu2").onclick = () => setState(STATE_MENU);
+  document.getElementById("btnRetry").onclick = startGame;
+  document.getElementById("buyDmg").onclick = buyDamage;
+  document.getElementById("buySpd").onclick = buySpeed;
+
+  function refreshUI() {
+    menuGold.textContent = gold;
+    menuLevel.textContent = currentLevel;
+    shopGold.textContent = gold;
+    dmgLv.textContent = upgradeDamage;
+    spdLv.textContent = upgradeBulletSpeed;
+    dmgCost.textContent = 50 * upgradeDamage;
+    spdCost.textContent = 40 * upgradeBulletSpeed;
+    hudGold.textContent = `Gold ${gold}`;
+    hudLevel.textContent = `Level ${currentLevel}`;
+  }
+
+  function setState(next) {
+    state = next;
+    menuOverlay.style.display = next === STATE_MENU ? "flex" : "none";
+    shopOverlay.style.display = next === STATE_SHOP ? "flex" : "none";
+    gameOverOverlay.style.display = next === STATE_GAMEOVER ? "flex" : "none";
+    hud.style.display = next === STATE_PLAYING ? "flex" : "none";
+    refreshUI();
+  }
+
+  function buyDamage() {
+    const cost = 50 * upgradeDamage;
+    if (gold >= cost) {
+      gold -= cost;
+      upgradeDamage++;
+      saveProgress();
+      refreshUI();
+    }
+  }
+
+  function buySpeed() {
+    const cost = 40 * upgradeBulletSpeed;
+    if (gold >= cost) {
+      gold -= cost;
+      upgradeBulletSpeed++;
+      saveProgress();
+      refreshUI();
+    }
+  }
+
+  // ====== RESIZE ======
+  function resizeCanvas() {
+    const r = canvas.getBoundingClientRect();
+    canvas.width = Math.floor(r.width);
+    canvas.height = Math.floor(r.height);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  // ====== GAME DATA ======
+  let player, enemies, bullets, enemyBullets, powerUps, boss;
+  let currentWave = 0;
+  let totalWaves = 0;
+  let running = false;
+  let lastFrame = 0;
+  let gameOverLocked = false;
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  function hitCircleRect(cx, cy, cr, rx, ry, rw, rh) {
+    const nx = clamp(cx, rx, rx + rw);
+    const ny = clamp(cy, ry, ry + rh);
+    const dx = cx - nx, dy = cy - ny;
+    return dx * dx + dy * dy <= cr * cr;
+  }
+  function rectHit(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  class Player {
+    constructor() {
+      this.w = 34;
+      this.h = 44;
+      this.x = canvas.width / 2 - this.w / 2;
+      this.y = canvas.height - this.h - 24;
+      this.autoShootMs = 300;
+      this.lastShoot = 0;
+      this.doubleShotUntil = 0;
+    }
+    get damage() { return upgradeDamage; }
+    get bulletSpeed() { return 6 + upgradeBulletSpeed * 0.8; }
+    get isDouble() { return Date.now() < this.doubleShotUntil; }
+
+    update(now) {
+      if (now - this.lastShoot >= this.autoShootMs) {
+        this.lastShoot = now;
+        if (this.isDouble) {
+          bullets.push(new Bullet(this.x + 8, this.y, 0, -this.bulletSpeed, this.damage, 4.5, "#9fd7ff", "player"));
+          bullets.push(new Bullet(this.x + this.w - 8, this.y, 0, -this.bulletSpeed, this.damage, 4.5, "#9fd7ff", "player"));
+        } else {
+          bullets.push(new Bullet(this.x + this.w / 2, this.y, 0, -this.bulletSpeed, this.damage, 4.8, "#9fd7ff", "player"));
+        }
+      }
+    }
+
+    draw() {
+      const cx = this.x + this.w / 2;
+      const top = this.y;
+      const left = this.x;
+      const right = this.x + this.w;
+      const bottom = this.y + this.h;
+
+      ctx.save();
+      ctx.shadowColor = "rgba(80,120,220,.25)";
+      ctx.shadowBlur = 8;
+
+      ctx.fillStyle = "#ffc3d2";
+      ctx.beginPath();
+      ctx.moveTo(cx, top);
+      ctx.quadraticCurveTo(right + 4, this.y + this.h * 0.4, right - 2, bottom);
+      ctx.lineTo(left + 2, bottom);
+      ctx.quadraticCurveTo(left - 4, this.y + this.h * 0.4, cx, top);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255,255,255,.7)";
+      ctx.beginPath();
+      ctx.roundRect?.(cx - 5, this.y + 10, 10, 12, 4);
+      if (!ctx.roundRect) ctx.rect(cx - 5, this.y + 10, 10, 12);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    rect() { return {x:this.x,y:this.y,w:this.w,h:this.h}; }
+  }
+
+  class Bullet {
+    constructor(x, y, vx, vy, dmg, r, color, owner) {
+      this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+      this.damage = dmg; this.r = r; this.color = color; this.owner = owner;
+      this.dead = false;
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      if (this.y < -30 || this.y > canvas.height + 30 || this.x < -30 || this.x > canvas.width + 30) this.dead = true;
+    }
+    draw() {
+      ctx.fillStyle = this.color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  class Enemy {
+    constructor(x, y, hp, speed) {
+      this.w = 28; this.h = 30;
+      this.x = x; this.y = y;
+      this.hp = hp;
+      this.speed = speed;
+      this.canShoot = Math.random() < 0.4; // wajib sesuai spesifikasi
+      this.lastShotAt = Date.now();
+      this.dead = false;
+    }
+    update(now) {
+      this.y += this.speed;
+      if (this.canShoot && now - this.lastShotAt >= 2000) {
+        this.lastShotAt = now;
+        enemyBullets.push(new Bullet(this.x + this.w / 2, this.y + this.h + 3, 0, 3.2, 1, 4.3, "#ff9a8b", "enemy"));
+      }
+      if (this.y > canvas.height + 40) this.dead = true;
+    }
+    draw() {
+      ctx.fillStyle = "#ffd9b3";
+      ctx.fillRect(this.x, this.y, this.w, this.h);
+      ctx.fillStyle = "rgba(255,255,255,.65)";
+      ctx.fillRect(this.x + 7, this.y + 6, 14, 8);
+    }
+    rect(){ return {x:this.x,y:this.y,w:this.w,h:this.h}; }
+  }
+
+  class Boss {
+    constructor() {
+      this.w = 92; this.h = 74;
+      this.x = canvas.width / 2 - this.w / 2;
+      this.y = 36;
+      const hpMax = Math.min(20, 10 + currentLevel);
+      this.hpMax = hpMax;
+      this.hp = hpMax;
+      this.vx = 1.5 + Math.min(2, currentLevel * 0.05);
+      this.lastShotAt = Date.now();
+      this.nextShotMs = 1500;
+      this.dead = false;
+    }
+    update(now) {
+      this.x += this.vx;
+      if (this.x < 8 || this.x + this.w > canvas.width - 8) this.vx *= -1;
+
+      if (now - this.lastShotAt >= this.nextShotMs) {
+        this.lastShotAt = now;
+        this.nextShotMs = Math.random() < 0.5 ? 1500 : 2000; // 1.5 / 2 detik
+        const count = Math.random() < 0.5 ? 2 : 3; // 2 / 3 peluru
+        const centerX = this.x + this.w / 2;
+        const by = this.y + this.h;
+        const spreads = count === 2 ? [-0.35, 0.35] : [-0.45, 0, 0.45];
+        for (const s of spreads) {
+          enemyBullets.push(new Bullet(centerX, by, s * 2.2, 3.4, 1, 5, "#ffb38a", "boss"));
+        }
+      }
+    }
+    draw() {
+      ctx.fillStyle = "#ffe9a6";
+      ctx.fillRect(this.x, this.y, this.w, this.h);
+      ctx.fillStyle = "rgba(255,255,255,.65)";
+      ctx.fillRect(this.x + 24, this.y + 12, 44, 12);
+
+      // HP bar
+      const bw = 120, bh = 10;
+      const bx = this.x + this.w / 2 - bw / 2, by = this.y - 16;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = "#ff7b7b";
+      ctx.fillRect(bx, by, bw * (this.hp / this.hpMax), bh);
+      ctx.strokeStyle = "rgba(0,0,0,.15)";
+      ctx.strokeRect(bx, by, bw, bh);
+    }
+    rect(){ return {x:this.x,y:this.y,w:this.w,h:this.h}; }
+  }
+
+  class PowerUp {
+    constructor(x, y) {
+      this.x = x; this.y = y;
+      this.r = 10;
+      this.vy = 2;
+      this.dead = false;
+    }
+    update() {
+      this.y += this.vy;
+      if (this.y > canvas.height + 20) this.dead = true;
+    }
+    draw() {
+      const g = ctx.createRadialGradient(this.x, this.y, 2, this.x, this.y, 12);
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(1, "#aef5c8");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.fill();
+    }
+  }
+
+  function spawnWave() {
+    currentWave++;
+    hudWave.textContent = `Wave ${currentWave}/${totalWaves}`;
+    const count = 4 + currentWave + Math.floor(currentLevel * 0.5);
+    for (let i = 0; i < count; i++) {
+      const ex = 14 + Math.random() * (canvas.width - 42);
+      const ey = -20 - Math.random() * 220;
+      const hp = 1 + Math.floor(currentLevel * 0.3);
+      const sp = 1.2 + Math.min(2.2, currentLevel * 0.06);
+      enemies.push(new Enemy(ex, ey, hp, sp));
+    }
+  }
+
+  function startGame() {
+    setState(STATE_PLAYING);
+    gameOverLocked = false;
+    running = true;
+    lastFrame = performance.now();
+
+    player = new Player();
+    enemies = [];
+    bullets = [];
+    enemyBullets = [];
+    powerUps = [];
+    boss = null;
+
+    currentWave = 0;
+    totalWaves = 1 + (currentLevel * 1); // wajib sesuai rumus
+    spawnWave();
+
+    requestAnimationFrame(loop);
+  }
+
+  function triggerGameOver() {
+    if (gameOverLocked) return;
+    gameOverLocked = true;
+    running = false;
+    state = STATE_GAMEOVER;
+    saveProgress();
+    goLevel.textContent = currentLevel;
+    goGold.textContent = gold;
+    setState(STATE_GAMEOVER);
+  }
+
+  function update(now) {
+    player.update(now);
+
+    for (const e of enemies) e.update(now);
+    for (const b of bullets) b.update();
+    for (const eb of enemyBullets) eb.update();
+    for (const p of powerUps) p.update();
+    if (boss) boss.update(now);
+
+    // Bullet pemain vs enemy
+    for (const b of bullets) {
+      if (b.dead || b.owner !== "player") continue;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        if (hitCircleRect(b.x, b.y, b.r, e.x, e.y, e.w, e.h)) {
+          b.dead = true;
+          e.hp -= b.damage;
+          if (e.hp <= 0) {
+            e.dead = true;
+            gold += 1;
+            if (Math.random() < 0.15) powerUps.push(new PowerUp(e.x + e.w/2, e.y + e.h/2)); // 15%
+          }
+          break;
+        }
+      }
+      if (boss && !b.dead && hitCircleRect(b.x, b.y, b.r, boss.x, boss.y, boss.w, boss.h)) {
+        b.dead = true;
+        boss.hp -= b.damage;
+        if (boss.hp <= 0) {
+          boss.dead = true;
+          gold += 50; // bonus bos
+          currentLevel++;
+          saveProgress();
+          refreshUI();
+          // lanjut level berikutnya otomatis
+          player = new Player();
+          enemies = [];
+          bullets = [];
+          enemyBullets = [];
+          powerUps = [];
+          boss = null;
+          currentWave = 0;
+          totalWaves = 1 + (currentLevel * 1);
+          spawnWave();
+          return;
+        }
+      }
+    }
+
+    // Player collision
+    const pr = player.rect();
+    for (const e of enemies) if (!e.dead && rectHit(pr, e.rect())) return triggerGameOver();
+    if (boss && !boss.dead && rectHit(pr, boss.rect())) return triggerGameOver();
+
+    for (const eb of enemyBullets) {
+      if (!eb.dead && hitCircleRect(eb.x, eb.y, eb.r, pr.x, pr.y, pr.w, pr.h)) return triggerGameOver();
+    }
+
+    // Powerup collect
+    for (const p of powerUps) {
+      if (!p.dead && hitCircleRect(p.x, p.y, p.r, pr.x, pr.y, pr.w, pr.h)) {
+        p.dead = true;
+        player.doubleShotUntil = Date.now() + 5000; // 5 detik
+      }
+    }
+
+    enemies = enemies.filter(e => !e.dead);
+    bullets = bullets.filter(b => !b.dead);
+    enemyBullets = enemyBullets.filter(b => !b.dead);
+    powerUps = powerUps.filter(p => !p.dead);
+
+    // Progress wave -> boss
+    if (!boss) {
+      if (enemies.length === 0) {
+        if (currentWave < totalWaves) spawnWave();
+        else boss = new Boss();
+      }
+    }
+
+    hudGold.textContent = `Gold ${gold}`;
+    hudLevel.textContent = `Level ${currentLevel}`;
+    hudPower.textContent = `Double: ${player.isDouble ? "ON" : "OFF"}`;
+    saveProgress();
+  }
+
+  function drawBackgroundGrid() {
+    ctx.save();
+    ctx.strokeStyle = "rgba(120,160,220,.08)";
+    ctx.lineWidth = 1;
+    for (let y = 0; y < canvas.height; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawBackgroundGrid();
+    if (state !== STATE_PLAYING) return;
+
+    player.draw();
+    for (const e of enemies) e.draw();
+    for (const b of bullets) b.draw();
+    for (const eb of enemyBullets) eb.draw();
+    for (const p of powerUps) p.draw();
+    if (boss) boss.draw();
+  }
+
+  function loop(ts) {
+    if (!running || state !== STATE_PLAYING) return;
+    lastFrame = ts;
+    update(Date.now());
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ====== TOUCH DRAG ======
+  let dragging = false;
+  let dragOffsetX = 0;
+  let dragOffsetY = 0;
+
+  function getTouchPos(e) {
+    const t = e.touches[0];
+    const r = canvas.getBoundingClientRect();
+    return { x: t.clientX - r.left, y: t.clientY - r.top };
+  }
+
+  canvas.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    if (state !== STATE_PLAYING || !player) return;
+    const p = getTouchPos(e);
+    const inside = p.x >= player.x && p.x <= player.x + player.w && p.y >= player.y && p.y <= player.y + player.h;
+    if (inside) {
+      dragging = true;
+      dragOffsetX = p.x - player.x;
+      dragOffsetY = p.y - player.y;
+    }
+  }, {passive:false});
+
+  canvas.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    if (!dragging || state !== STATE_PLAYING || !player) return;
+    const p = getTouchPos(e);
+    player.x = clamp(p.x - dragOffsetX, 0, canvas.width - player.w);
+    player.y = clamp(p.y - dragOffsetY, 0, canvas.height - player.h);
+  }, {passive:false});
+
+  canvas.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    dragging = false;
+  }, {passive:false});
+
+  // Mouse support (opsional desktop)
+  canvas.addEventListener("mousedown", (e) => {
+    if (state !== STATE_PLAYING || !player) return;
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const inside = x >= player.x && x <= player.x + player.w && y >= player.y && y <= player.y + player.h;
+    if (inside) {
+      dragging = true;
+      dragOffsetX = x - player.x;
+      dragOffsetY = y - player.y;
+    }
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging || state !== STATE_PLAYING || !player) return;
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    player.x = clamp(x - dragOffsetX, 0, canvas.width - player.w);
+    player.y = clamp(y - dragOffsetY, 0, canvas.height - player.h);
+  });
+  window.addEventListener("mouseup", () => dragging = false);
+
+  refreshUI();
+  setState(STATE_MENU);
+  draw();
+})();
+</script>
+</body>
+</html>

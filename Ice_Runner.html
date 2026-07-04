@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ICE RUNNER PRO - Balanced Edition</title>
+    <style>
+        :root {
+            --ice: #a5d8ff;
+            --deep-blue: #0a192f;
+            --snow: #ffffff;
+            --danger: #ff4757;
+            --gold: #f1c40f;
+            --accent: #00f2ff;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: var(--deep-blue); color: white;
+            font-family: 'Segoe UI', sans-serif; overflow: hidden;
+            touch-action: none; user-select: none;
+        }
+
+        #gameCanvas { display: block; position: absolute; inset: 0; z-index: 10; }
+
+        .ui-screen {
+            position: absolute; inset: 0; z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: rgba(10, 25, 47, 0.95); pointer-events: all;
+        }
+
+        .hidden { display: none !important; }
+
+        /* CUSTOM MODAL SYSTEM */
+        #custom-modal {
+            position: fixed; inset: 0; z-index: 2000;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(0,0,0,0.8); backdrop-filter: blur(5px);
+        }
+
+        .modal-content {
+            background: #162a45; border: 2px solid var(--ice);
+            padding: 30px; border-radius: 25px; width: 80%; max-width: 300px;
+            text-align: center; transform: scale(0.5); opacity: 0;
+            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 0 30px rgba(165, 216, 255, 0.2);
+        }
+
+        .modal-active .modal-content { transform: scale(1); opacity: 1; }
+        .modal-title { font-weight: 900; font-size: 22px; margin-bottom: 10px; color: var(--ice); }
+        .modal-text { font-size: 15px; margin-bottom: 25px; color: #ccc; }
+
+        /* HUD & UI */
+        #hud {
+            position: absolute; top: 20px; width: 100%;
+            display: flex; justify-content: space-between; padding: 0 40px;
+            box-sizing: border-box; z-index: 50; pointer-events: none;
+            font-weight: 900; color: var(--accent);
+            text-shadow: 0 0 10px rgba(0, 242, 255, 0.5);
+        }
+
+        .btn-group { display: flex; flex-direction: column; gap: 15px; margin-top: 30px; }
+        
+        .btn {
+            background: var(--ice); color: var(--deep-blue); border: none;
+            padding: 15px 50px; font-size: 1rem; font-weight: 800;
+            border-radius: 50px; cursor: pointer;
+            box-shadow: 0 0 20px rgba(165, 216, 255, 0.3); transition: 0.2s;
+        }
+
+        .btn-small { padding: 10px 25px; font-size: 0.8rem; }
+
+        /* SHOP UI */
+        .shop-floating-coin {
+            position: absolute; top: 20px; right: 20px;
+            color: var(--gold); font-weight: bold; font-size: 18px;
+            text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
+        }
+
+        .shop-preview-box {
+            width: 100px; height: 100px; background: rgba(255,255,255,0.05);
+            border: 2px solid var(--ice); border-radius: 20px;
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 15px; position: relative;
+        }
+
+        .shop-container {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+            width: 95%; max-height: 50vh; overflow-y: auto; padding: 10px;
+        }
+
+        .shop-item {
+            background: rgba(255,255,255,0.1); padding: 8px;
+            border-radius: 12px; border: 2px solid transparent;
+            text-align: center; cursor: pointer;
+        }
+
+        .shop-item.selected { border-color: var(--accent); background: rgba(0, 242, 255, 0.15); }
+        .shop-item.owned { color: var(--gold); }
+
+        h1 { font-size: 40px; margin: 0; color: var(--snow); text-shadow: 0 0 20px var(--ice); font-style: italic; }
+    </style>
+</head>
+<body>
+
+    <div id="custom-modal" class="hidden">
+        <div class="modal-content">
+            <div id="modal-title" class="modal-title">INFO</div>
+            <div id="modal-text" class="modal-text">...</div>
+            <div id="modal-actions" style="display:flex; gap:10px; justify-content:center;">
+                <button class="btn btn-small" id="modal-yes">YES</button>
+                <button class="btn btn-small" style="background:#444; color:white;" id="modal-no">NO</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="hud" class="hidden">
+        <div>SCORE: <span id="h-dist">0</span></div>
+        <div>🪙 <span class="coin-val">0</span></div>
+    </div>
+
+    <div id="m-main" class="ui-screen">
+        <h1>ICE RUNNER</h1>
+        <p>Development By ....</p>
+        <div class="btn-group">
+            <button class="btn" onclick="Game.start()">START GAME</button>
+            <button class="btn" style="background:#34495e; color:white;" onclick="UI.showShop()">SHOP</button>
+        </div>
+    </div>
+
+    <div id="m-shop" class="ui-screen hidden">
+        <div class="shop-floating-coin">🪙 <span class="coin-val">0</span></div>
+        <div class="shop-preview-box">
+            <canvas id="previewCanvas" width="80" height="80"></canvas>
+            <div id="preview-name" style="position:absolute; bottom:5px; font-size:9px; font-weight:bold; color:var(--accent)">ALEX</div>
+        </div>
+        <div class="shop-container" id="shop-list"></div>
+        <button class="btn" style="margin-top:15px; padding: 10px 30px; background:#444; color:white" onclick="UI.showMain()">BACK</button>
+    </div>
+
+    <div id="m-over" class="ui-screen hidden">
+        <h1 id="over-title" style="color: var(--danger);">SLIPPED!</h1>
+        <p>SCORE: <span id="f-dist">0</span></p>
+        <div class="btn-group">
+            <button class="btn" onclick="Game.start()">TRY AGAIN</button>
+            <button class="btn" style="background:#444; color:white" onclick="location.reload()">MENU</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const SKINS = [
+            { id: 0, name: "ALEX", color: "#ffffff", price: 0, type: 'classic' },
+            { id: 1, name: "CECILIA", color: "#ff9ff3", price: 50, type: 'ribbon' },
+            { id: 2, name: "DANTE", color: "#1dd1a1", price: 100, type: 'masked' },
+            { id: 3, name: "BELLA", color: "#feca57", price: 150, type: 'crowned' },
+            { id: 4, name: "GAREN", color: "#54a0ff", price: 200, type: 'armored' },
+            { id: 5, name: "LUNA", color: "#5f27cd", price: 250, type: 'cape' },
+            { id: 6, name: "KURO", color: "#2d3436", price: 300, type: 'ninja' },
+            { id: 7, name: "FROST", color: "#00d2ff", price: 350, type: 'spiky' },
+            { id: 8, name: "VIVI", color: "#ef5777", price: 400, type: 'wizard' },
+            { id: 9, name: "ZANE", color: "#d1d8e0", price: 500, type: 'robot' }
+        ];
+
+        const Game = {
+            cvs: document.getElementById('gameCanvas'),
+            ctx: document.getElementById('gameCanvas').getContext('2d'),
+            playing: false, score: 0, highestSessionScore: 0,
+            coins: parseInt(localStorage.getItem('ice_coins')) || 0,
+            activeSkin: JSON.parse(localStorage.getItem('ice_active_skin')) || SKINS[0],
+            lastPlatId: -1, difficulty: 1,
+            p: { x: 0, y: 0, w: 22, h: 35, vx: 0, vy: 0, accel: 0.6, friction: 0.97, jump: -13.5 },
+            keys: {}, platforms: [], particles: [],
+
+            init() {
+                this.cvs.width = window.innerWidth;
+                this.cvs.height = window.innerHeight;
+                UI.updateCoinText();
+                window.addEventListener('keydown', e => this.keys[e.code] = true);
+                window.addEventListener('keyup', e => this.keys[e.code] = false);
+                window.addEventListener('touchstart', e => {
+                    const tx = e.touches[0].clientX;
+                    if(tx < window.innerWidth/2) this.keys['ArrowLeft'] = true;
+                    else this.keys['ArrowRight'] = true;
+                });
+                window.addEventListener('touchend', () => { this.keys['ArrowLeft'] = false; this.keys['ArrowRight'] = false; });
+                for(let i=0; i<40; i++) this.particles.push({ x: Math.random()*this.cvs.width, y: Math.random()*this.cvs.height, s: Math.random()*2+1, v: Math.random()*1+0.5 });
+            },
+
+            start() {
+                this.playing = true; this.score = 0; this.highestSessionScore = 0;
+                this.difficulty = 1; this.lastPlatId = -1;
+                this.p.x = this.cvs.width/2 - 11; this.p.y = 50; this.p.vx = 0; this.p.vy = 0;
+                this.platforms = [{id: 1, x: this.cvs.width/2 - 75, y: this.cvs.height - 150, w: 150, h: 15, count: 0, level: 0}];
+                for(let i=1; i<9; i++) this.spawnPlatform(i);
+                document.querySelectorAll('.ui-screen').forEach(s => s.classList.add('hidden'));
+                document.getElementById('hud').classList.remove('hidden');
+                this.loop();
+            },
+
+            spawnPlatform(level) {
+                const last = this.platforms[this.platforms.length - 1];
+                const nw = Math.max(55, 110 - (this.score * 0.1));
+                
+                // RANDOM POSITION (Tengah, Kanan, Kiri)
+                let nx = Math.random() * (this.cvs.width - nw - 40) + 20;
+                
+                // JARAK VERTIKAL (BALIK NORMAL)
+                let ny = last.y - (Math.random() * 70 + 95);
+                
+                this.platforms.push({id: Math.random(), x: nx, y: ny, w: nw, h: 15, count: 0, level: level || this.platforms.length});
+            },
+
+            drawPlayer(ctx, x, y, w, h, skin) {
+                ctx.save();
+                ctx.fillStyle = skin.color;
+                ctx.shadowBlur = 15; ctx.shadowColor = skin.color;
+                ctx.fillRect(x, y, w, h);
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = "#ff4757"; 
+                ctx.fillRect(x, y + 10, w, 6);
+                if(skin.type === 'ribbon') { ctx.fillStyle="#ff79c6"; ctx.fillRect(x-4, y+4, 8, 4); }
+                else if(skin.type === 'masked') { ctx.fillStyle="#2d3436"; ctx.fillRect(x, y+4, w, 10); }
+                else if(skin.type === 'crowned') { ctx.fillStyle="#f9ca24"; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+w/2,y-8); ctx.lineTo(x+w,y); ctx.fill(); }
+                else if(skin.type === 'armored') { ctx.fillStyle="#dfe6e9"; ctx.fillRect(x-5,y+8,5,12); ctx.fillRect(x+w,y+8,5,12); }
+                else if(skin.type === 'cape') { ctx.fillStyle="rgba(106,58,192,0.5)"; ctx.fillRect(x-3,y+12,w+6,h-12); }
+                else if(skin.type === 'ninja') { ctx.fillStyle="red"; ctx.fillRect(x,y+6,w,3); ctx.fillStyle="black"; ctx.fillRect(x-2,y+h-5,w+4,5); }
+                else if(skin.type === 'spiky') { ctx.fillStyle="#00d2ff"; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-5,y-5); ctx.lineTo(x+5,y); ctx.fill(); }
+                else if(skin.type === 'wizard') { ctx.fillStyle="#82589F"; ctx.beginPath(); ctx.moveTo(x-5,y); ctx.lineTo(x+w/2,y-15); ctx.lineTo(x+w+5,y); ctx.fill(); }
+                else if(skin.type === 'robot') { ctx.fillStyle="#3c6382"; ctx.fillRect(x+2,y+4,w-4,4); ctx.fillStyle="cyan"; ctx.fillRect(x+w/2-2,y+5,4,2); }
+                ctx.restore();
+            },
+
+            update() {
+                if(this.keys['ArrowLeft']) this.p.vx -= this.p.accel;
+                if(this.keys['ArrowRight']) this.p.vx += this.p.accel;
+                this.p.vx *= this.p.friction; this.p.x += this.p.vx;
+                this.p.vy += 0.55; this.p.y += this.p.vy;
+
+                if(this.p.x < 0) { this.p.x = 0; this.p.vx *= -0.8; }
+                if(this.p.x + this.p.w > this.cvs.width) { this.p.x = this.cvs.width - this.p.w; this.p.vx *= -0.8; }
+
+                this.platforms.forEach((plat, i) => {
+                    if(this.p.vy > 0 && this.p.y+this.p.h > plat.y && this.p.y+this.p.h < plat.y+25 && this.p.x+this.p.w > plat.x && this.p.x < plat.x+plat.w) {
+                        this.p.y = plat.y - this.p.h; this.p.vy = this.p.jump;
+                        
+                        if(this.lastPlatId === plat.id) {
+                            plat.count++;
+                        } else {
+                            this.platforms.forEach(p => p.count = 0);
+                            plat.count = 1;
+                            this.score = Math.max(this.score, plat.level);
+                            
+                            // ANTI-HACK KOIN
+                            if(plat.level > this.highestSessionScore) {
+                                this.highestSessionScore = plat.level;
+                                this.coins++;
+                                UI.updateCoinText();
+                                this.spawnPlatform(this.platforms.length);
+                            }
+                        }
+                        this.lastPlatId = plat.id;
+                        if(plat.count >= 5) { this.platforms.splice(i, 1); this.lastPlatId = -1; }
+                    }
+                });
+
+                if(this.p.y < this.cvs.height / 2) {
+                    let diff = (this.cvs.height / 2) - this.p.y;
+                    this.p.y += diff; this.platforms.forEach(p => p.y += diff);
+                }
+                if(this.p.y > this.cvs.height) this.die();
+                this.particles.forEach(s => { s.y += s.v; if(s.y > this.cvs.height) s.y = -10; });
+            },
+
+            draw() {
+                const c = this.ctx;
+                c.clearRect(0, 0, this.cvs.width, this.cvs.height);
+                c.fillStyle = "rgba(255,255,255,0.5)"; this.particles.forEach(s => c.fillRect(s.x, s.y, s.s, s.s));
+                this.platforms.forEach(plat => {
+                    let g = c.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+                    g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#a5d8ff');
+                    c.fillStyle = g; c.fillRect(plat.x, plat.y, plat.w, plat.h);
+                });
+                this.drawPlayer(c, this.p.x, this.p.y, this.p.w, this.p.h, this.activeSkin);
+                document.getElementById('h-dist').innerText = this.score;
+            },
+
+            die() {
+                this.playing = false; localStorage.setItem('ice_coins', this.coins);
+                document.getElementById('m-over').classList.remove('hidden');
+                document.getElementById('f-dist').innerText = this.score;
+            },
+
+            loop() { if(this.playing) { this.update(); this.draw(); requestAnimationFrame(() => this.loop()); } }
+        };
+
+        const UI = {
+            ownedSkins: JSON.parse(localStorage.getItem('ice_owned_skins')) || [0],
+            tempPreviewSkin: null,
+
+            showShop() { document.getElementById('m-main').classList.add('hidden'); document.getElementById('m-shop').classList.remove('hidden'); this.tempPreviewSkin = Game.activeSkin; this.updatePreview(); this.renderShop(); },
+            showMain() { document.getElementById('m-shop').classList.add('hidden'); document.getElementById('m-main').classList.remove('hidden'); },
+            updateCoinText() { document.querySelectorAll('.coin-val').forEach(el => el.innerText = Game.coins); },
+            updatePreview() { const pCvs = document.getElementById('previewCanvas'); const pCtx = pCvs.getContext('2d'); pCtx.clearRect(0,0,80,80); document.getElementById('preview-name').innerText = this.tempPreviewSkin.name; Game.drawPlayer(pCtx, 29, 20, 22, 35, this.tempPreviewSkin); },
+            
+            renderShop() {
+                const list = document.getElementById('shop-list'); list.innerHTML = '';
+                SKINS.forEach(skin => {
+                    const isOwned = this.ownedSkins.includes(skin.id);
+                    const div = document.createElement('div');
+                    div.className = `shop-item ${this.tempPreviewSkin.id === skin.id ? 'selected' : ''} ${isOwned ? 'owned' : ''}`;
+                    div.innerHTML = `<div style="font-size:10px; font-weight:bold">${skin.name}</div><div style="font-size:9px">${isOwned ? 'OWNED' : skin.price + ' C'}</div>`;
+                    let clickTimer = null;
+                    div.onclick = () => {
+                        if (clickTimer == null) {
+                            clickTimer = setTimeout(() => { clickTimer = null; this.tempPreviewSkin = skin; if(isOwned) { Game.activeSkin = skin; localStorage.setItem('ice_active_skin', JSON.stringify(skin)); } this.updatePreview(); this.renderShop(); }, 250);
+                        } else {
+                            clearTimeout(clickTimer); clickTimer = null; this.showConfirm(skin);
+                        }
+                    };
+                    list.appendChild(div);
+                });
+            },
+
+            showConfirm(skin) {
+                if(this.ownedSkins.includes(skin.id)) return;
+                const modal = document.getElementById('custom-modal');
+                document.getElementById('modal-title').innerText = "UNLOCK SKIN";
+                document.getElementById('modal-title').style.color = "var(--ice)";
+                document.getElementById('modal-text').innerText = `Beli ${skin.name} seharga ${skin.price} koin?`;
+                document.getElementById('modal-actions').classList.remove('hidden');
+                modal.classList.remove('hidden');
+                setTimeout(() => modal.classList.add('modal-active'), 10);
+                document.getElementById('modal-yes').onclick = () => {
+                    this.hideModal();
+                    if(Game.coins >= skin.price) {
+                        Game.coins -= skin.price; this.ownedSkins.push(skin.id);
+                        localStorage.setItem('ice_coins', Game.coins); localStorage.setItem('ice_owned_skins', JSON.stringify(this.ownedSkins));
+                        this.updateCoinText(); this.renderShop();
+                    } else {
+                        setTimeout(() => this.showAlert("KOIN KURANG", "Kumpulkan koin lagi dengan mendaki lebih tinggi!"), 300);
+                    }
+                };
+                document.getElementById('modal-no').onclick = () => this.hideModal();
+            },
+
+            showAlert(title, text) {
+                const modal = document.getElementById('custom-modal');
+                document.getElementById('modal-title').innerText = title;
+                document.getElementById('modal-title').style.color = "var(--danger)";
+                document.getElementById('modal-text').innerText = text;
+                document.getElementById('modal-actions').classList.add('hidden');
+                modal.classList.remove('hidden');
+                setTimeout(() => modal.classList.add('modal-active'), 10);
+                modal.onclick = () => { this.hideModal(); modal.onclick = null; };
+            },
+            hideModal() { const modal = document.getElementById('custom-modal'); modal.classList.remove('modal-active'); setTimeout(() => modal.classList.add('hidden'), 300); }
+        };
+
+        window.onload = () => Game.init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Lucky Album Slot</title>
+<style>
+  :root{
+    --bg-a:#070c1f;
+    --bg-b:#101a3d;
+    --panel:#0f1a3a;
+    --panel-light:#16234d;
+    --gold:#ffd54a;
+    --gold-deep:#d99e14;
+    --blue:#2a5298;
+    --blue-light:#3f6fc9;
+    --white:#f2f4fb;
+    --muted:#8b93b8;
+    --radius:20px;
+    --radius-sm:12px;
+    --common:#9aa4c7;
+    --rare:#4fc3f7;
+    --epic:#c17dff;
+    --legendary:#ffb300;
+    --mythic:#ff5470;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    overflow:hidden; overscroll-behavior:none;
+    background:var(--bg-a);
+    font-family:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+    color:var(--white);
+    touch-action:manipulation;
+  }
+  #app{
+    position:fixed; inset:0;
+    background:radial-gradient(ellipse at 50% -10%, var(--bg-b) 0%, var(--bg-a) 60%);
+    display:flex; flex-direction:column;
+    height:100%; width:100%;
+    transition:background 0.6s ease;
+  }
+  body.bg-1 #app{ background:radial-gradient(ellipse at 50% -10%, #2a0e45 0%, #0d0620 60%); }
+  body.bg-2 #app{ background:radial-gradient(ellipse at 50% -10%, #4a1f1a 0%, #1a0d12 60%); }
+
+  body.theme-1{
+    --gold:#c77dff; --gold-deep:#9d4edd; --blue:#3a0ca3; --blue-light:#5a189a;
+  }
+  body.theme-2{
+    --gold:#ff9e5e; --gold-deep:#ff6b35; --blue:#c1121f; --blue-light:#e85d04;
+  }
+
+  #confettiCanvas{
+    position:fixed; inset:0; width:100%; height:100%;
+    pointer-events:none; z-index:500;
+  }
+
+  #app.shake-screen{ animation:shakeScreen 0.5s ease; }
+  @keyframes shakeScreen{
+    0%,100%{transform:translate(0,0);}
+    10%{transform:translate(-6px,-4px);}
+    20%{transform:translate(6px,4px);}
+    30%{transform:translate(-8px,4px);}
+    40%{transform:translate(8px,-4px);}
+    50%{transform:translate(-6px,3px);}
+    60%{transform:translate(6px,-3px);}
+    70%{transform:translate(-4px,2px);}
+    80%{transform:translate(4px,-2px);}
+    90%{transform:translate(-2px,1px);}
+  }
+
+  /* ---------- TOP BAR ---------- */
+  #topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 12px; gap:8px; flex-shrink:0;
+    z-index:10;
+  }
+  .currencies{ display:flex; gap:6px; }
+  .currency{
+    display:flex; align-items:center; gap:5px;
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    border:1px solid rgba(255,255,255,0.08);
+    border-radius:999px; padding:6px 12px 6px 8px;
+    font-size:13px; font-weight:700;
+    box-shadow:0 2px 6px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .currency .ico{ font-size:15px; }
+  .currency.pulse{ animation:currencyPulse 0.4s ease; }
+  @keyframes currencyPulse{ 0%{transform:scale(1);} 40%{transform:scale(1.25); color:var(--gold);} 100%{transform:scale(1);} }
+
+  .icons{ display:flex; gap:6px; }
+  .icon-btn{
+    width:38px; height:38px; border-radius:12px; border:none;
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    border:1px solid rgba(255,255,255,0.08);
+    color:var(--white); font-size:18px;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 2px 6px rgba(0,0,0,0.3);
+    position:relative;
+  }
+  .icon-btn:active{ transform:scale(0.9); }
+  .icon-btn .badge{
+    position:absolute; top:-4px; right:-4px;
+    background:var(--mythic); color:#fff; font-size:9px; font-weight:800;
+    border-radius:999px; min-width:15px; height:15px; padding:0 3px;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 0 2px var(--bg-a);
+  }
+
+  /* ---------- COLLECTION BAR ---------- */
+  #collectionBar{
+    margin:0 14px; padding:8px 12px; flex-shrink:0;
+    background:var(--panel); border-radius:var(--radius-sm);
+    border:1px solid rgba(255,255,255,0.06);
+    font-size:12px; color:var(--muted); font-weight:700;
+  }
+  #collectionBar .row{ display:flex; justify-content:space-between; margin-bottom:5px; }
+  #collectionBar .row b{ color:var(--gold); }
+  .progress-track{
+    height:8px; border-radius:999px; background:rgba(255,255,255,0.08); overflow:hidden;
+  }
+  .progress-fill{
+    height:100%; border-radius:999px;
+    background:linear-gradient(90deg, var(--gold-deep), var(--gold));
+    width:0%; transition:width 0.7s cubic-bezier(.2,.9,.3,1.2);
+    box-shadow:0 0 8px var(--gold);
+  }
+
+  /* ---------- MACHINE ---------- */
+  #machine{
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:10px 16px; gap:18px; min-height:0;
+  }
+  .cabinet{
+    background:linear-gradient(180deg, var(--panel-light), var(--panel) 70%);
+    border-radius:28px; padding:18px 16px 22px;
+    border:2px solid rgba(255,213,74,0.25);
+    box-shadow:0 10px 30px rgba(0,0,0,0.5), inset 0 2px 0 rgba(255,255,255,0.06);
+    width:100%; max-width:420px;
+    position:relative;
+  }
+  .cabinet::before{
+    content:''; position:absolute; inset:-2px; border-radius:30px;
+    padding:2px; pointer-events:none;
+    background:linear-gradient(135deg, var(--gold), transparent 30%, transparent 70%, var(--gold));
+    opacity:0.5;
+    -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude;
+  }
+  .reels{
+    display:flex; gap:10px; background:#050914; border-radius:16px; padding:14px 10px;
+    box-shadow:inset 0 4px 14px rgba(0,0,0,0.7);
+  }
+  .reel{
+    flex:1; height:92px; border-radius:12px;
+    background:linear-gradient(180deg, #1b294f, #0c1430);
+    display:flex; align-items:center; justify-content:center;
+    font-size:46px; overflow:hidden; position:relative;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05);
+  }
+  .reel::before, .reel::after{
+    content:''; position:absolute; left:0; right:0; height:26px; pointer-events:none; z-index:2;
+  }
+  .reel::before{ top:0; background:linear-gradient(180deg, rgba(5,9,20,0.9), transparent); }
+  .reel::after{ bottom:0; background:linear-gradient(0deg, rgba(5,9,20,0.9), transparent); }
+  .reel .sym{ display:inline-block; filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4)); }
+  .reel.spinning .sym{ filter:blur(2px); }
+  .reel.win{ animation:reelWin 0.6s ease infinite; }
+  @keyframes reelWin{
+    0%,100%{ box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05), 0 0 0px var(--gold); }
+    50%{ box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05), 0 0 22px var(--gold); }
+  }
+  @keyframes symBounce{
+    0%{ transform:scale(1.5) rotate(-8deg); opacity:0.4; }
+    60%{ transform:scale(0.9) rotate(4deg); opacity:1; }
+    100%{ transform:scale(1) rotate(0); }
+  }
+  .sym.bounce{ animation:symBounce 0.35s ease; }
+
+  #resultText{
+    text-align:center; font-size:13px; font-weight:700; color:var(--muted);
+    min-height:18px; margin-top:12px; letter-spacing:0.3px;
+  }
+  #resultText.win{ color:var(--gold); }
+
+  #leverArea{
+    display:flex; align-items:center; justify-content:center; gap:22px;
+    margin-top:16px;
+  }
+  #leverWrap{ display:flex; flex-direction:column; align-items:center; }
+  #leverBase{
+    width:20px; height:56px; border-radius:10px;
+    background:linear-gradient(180deg, #444, #111);
+    position:relative; box-shadow:inset 0 0 4px rgba(0,0,0,0.6);
+  }
+  #leverStick{
+    position:absolute; bottom:44px; left:50%; width:8px; height:52px;
+    background:linear-gradient(180deg,#666,#222); border-radius:6px;
+    transform-origin:bottom center; transform:translateX(-50%) rotate(0deg);
+    transition:transform 0.18s ease;
+  }
+  #leverKnob{
+    position:absolute; top:-14px; left:50%; transform:translateX(-50%);
+    width:26px; height:26px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #ff8080, #c1121f 70%);
+    box-shadow:0 3px 6px rgba(0,0,0,0.5);
+  }
+  #leverWrap.pulled #leverStick{ transform:translateX(-50%) rotate(38deg); }
+
+  #spinBtn{
+    width:118px; height:118px; border-radius:50%; border:none;
+    background:radial-gradient(circle at 35% 30%, var(--gold), var(--gold-deep) 75%);
+    color:#3a2600; font-weight:900; font-size:20px; letter-spacing:1px;
+    box-shadow:0 8px 0 #a5760a, 0 10px 20px rgba(0,0,0,0.5);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    transition:transform 0.08s ease, box-shadow 0.08s ease;
+  }
+  #spinBtn small{ font-size:12px; font-weight:800; opacity:0.85; }
+  #spinBtn:active, #spinBtn.pressed{
+    transform:translateY(6px); box-shadow:0 2px 0 #a5760a, 0 4px 10px rgba(0,0,0,0.5);
+  }
+  #spinBtn.disabled{ filter:grayscale(0.6) brightness(0.7); }
+
+  #bigWinText{
+    position:fixed; top:38%; left:50%; transform:translate(-50%,-50%) scale(0.5);
+    font-size:44px; font-weight:900; color:var(--gold); text-align:center;
+    text-shadow:0 0 20px var(--gold), 0 4px 8px rgba(0,0,0,0.6);
+    z-index:600; opacity:0; pointer-events:none; white-space:nowrap;
+  }
+  #bigWinText.show{ animation:bigWinPop 1.6s ease forwards; }
+  @keyframes bigWinPop{
+    0%{ opacity:0; transform:translate(-50%,-50%) scale(0.3) rotate(-6deg); }
+    15%{ opacity:1; transform:translate(-50%,-50%) scale(1.15) rotate(2deg); }
+    25%{ transform:translate(-50%,-50%) scale(1) rotate(0deg); }
+    80%{ opacity:1; }
+    100%{ opacity:0; transform:translate(-50%,-50%) scale(1) rotate(0deg); }
+  }
+
+  /* ---------- OVERLAYS / MODALS ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(3,6,16,0.72);
+    display:none; align-items:flex-end; justify-content:center;
+    z-index:200; backdrop-filter:blur(2px);
+  }
+  .overlay.active{ display:flex; animation:fadeBg 0.25s ease; }
+  @keyframes fadeBg{ from{opacity:0;} to{opacity:1;} }
+  .sheet{
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    width:100%; max-width:480px; max-height:86vh;
+    border-radius:24px 24px 0 0; padding:16px 16px 22px;
+    display:flex; flex-direction:column; gap:12px;
+    animation:sheetUp 0.28s cubic-bezier(.2,.9,.25,1);
+    border-top:1px solid rgba(255,255,255,0.1);
+  }
+  @keyframes sheetUp{ from{ transform:translateY(40px); opacity:0; } to{ transform:translateY(0); opacity:1; } }
+  .sheet-header{ display:flex; align-items:center; justify-content:space-between; }
+  .sheet-header h2{ margin:0; font-size:18px; }
+  .closeBtn{
+    width:32px; height:32px; border-radius:10px; border:none;
+    background:rgba(255,255,255,0.08); color:var(--white); font-size:16px;
+  }
+  .sheet-body{ overflow-y:auto; padding-right:2px; }
+  .sheet-body::-webkit-scrollbar{ width:0; height:0; }
+
+  /* Album */
+  #albumGrid{
+    display:grid; grid-template-columns:repeat(5, 1fr); gap:8px;
+  }
+  .album-cell{
+    aspect-ratio:1/1; border-radius:14px; display:flex; align-items:center; justify-content:center;
+    font-size:26px; position:relative;
+    background:var(--panel); border:1.5px solid rgba(255,255,255,0.06);
+  }
+  .album-cell.owned{ border-color:var(--gold); box-shadow:0 0 10px rgba(255,213,74,0.25); }
+  .album-cell .emo{ filter:none; }
+  .album-cell.locked .emo{ filter:brightness(0) opacity(0.75); opacity:0.55; }
+  .album-cell .count{
+    position:absolute; bottom:2px; right:4px; font-size:9px; font-weight:800;
+    color:var(--gold); background:rgba(0,0,0,0.5); border-radius:6px; padding:0 3px;
+  }
+  .album-cell .rdot{
+    position:absolute; top:4px; left:4px; width:7px; height:7px; border-radius:50%;
+  }
+  .album-cell.new-anim{ animation:newCollect 0.6s ease; }
+  @keyframes newCollect{
+    0%{ transform:scale(0.3) rotate(-10deg); }
+    60%{ transform:scale(1.2) rotate(5deg); }
+    100%{ transform:scale(1) rotate(0); }
+  }
+
+  /* Item detail popup */
+  #itemDetailOverlay{ align-items:center; }
+  .detail-card{
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    border-radius:22px; padding:22px; width:82%; max-width:320px;
+    text-align:center; border:1.5px solid rgba(255,255,255,0.1);
+    animation:sheetUp 0.25s ease;
+  }
+  .detail-emo{ font-size:64px; margin-bottom:6px; }
+  .detail-name{ font-size:19px; font-weight:800; margin-bottom:4px; }
+  .rarity-badge{
+    display:inline-block; padding:3px 12px; border-radius:999px; font-size:11px; font-weight:800;
+    margin-bottom:10px; color:#111;
+  }
+  .detail-desc{ font-size:13px; color:var(--muted); font-style:italic; line-height:1.4; }
+  .detail-owned-count{ margin-top:10px; font-size:12px; color:var(--gold); font-weight:700; }
+
+  /* Shop */
+  .shop-section-title{ font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin:10px 0 6px; font-weight:800; }
+  .shop-item{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:var(--panel); border-radius:14px; padding:10px 12px; margin-bottom:8px;
+    border:1px solid rgba(255,255,255,0.06);
+  }
+  .shop-item .info{ display:flex; align-items:center; gap:10px; }
+  .shop-item .ico{ font-size:24px; width:34px; text-align:center; }
+  .shop-item .name{ font-size:13.5px; font-weight:700; }
+  .shop-item .cost{ font-size:11.5px; color:var(--muted); font-weight:700; }
+  .buyBtn{
+    padding:8px 14px; border-radius:12px; border:none; font-weight:800; font-size:12.5px;
+    background:linear-gradient(180deg, var(--gold), var(--gold-deep)); color:#2c1e00;
+    box-shadow:0 3px 0 rgba(0,0,0,0.25);
+  }
+  .buyBtn:active{ transform:translateY(2px); box-shadow:none; }
+  .buyBtn.disabled{ filter:grayscale(0.7) brightness(0.6); }
+  .theme-swatches{ display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; }
+  .swatch{
+    padding:8px 12px; border-radius:12px; font-size:12px; font-weight:800;
+    background:var(--panel); border:2px solid rgba(255,255,255,0.08); color:var(--muted);
+  }
+  .swatch.unlocked{ color:var(--white); }
+  .swatch.active{ border-color:var(--gold); color:var(--gold); }
+  .swatch.locked::after{ content:' 🔒'; }
+
+  /* Stats */
+  .stat-row{
+    display:flex; justify-content:space-between; padding:10px 4px;
+    border-bottom:1px solid rgba(255,255,255,0.06); font-size:13.5px;
+  }
+  .stat-row b{ color:var(--gold); }
+
+  /* Daily */
+  #dailyOverlay{ align-items:center; }
+  .daily-card{
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    border-radius:22px; padding:26px; width:82%; max-width:320px; text-align:center;
+    border:1.5px solid rgba(255,213,74,0.3); animation:sheetUp 0.25s ease;
+  }
+  .daily-gift{ font-size:60px; margin-bottom:10px; }
+  .daily-gift.shake{ animation:boxShake 0.5s ease infinite; }
+  .daily-rewards{ display:flex; justify-content:center; gap:14px; margin:14px 0; font-size:14px; font-weight:800; }
+  .claimBtn{
+    width:100%; padding:13px; border-radius:14px; border:none; font-weight:900; font-size:14px;
+    background:linear-gradient(180deg, var(--gold), var(--gold-deep)); color:#2c1e00;
+    box-shadow:0 4px 0 rgba(0,0,0,0.25);
+  }
+  .claimBtn.disabled{ filter:grayscale(0.8) brightness(0.6); }
+  .daily-sub{ font-size:11.5px; color:var(--muted); margin-top:8px; }
+
+  /* Mystery box overlay */
+  #boxOverlay{ align-items:center; }
+  .box-stage{
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    border-radius:22px; padding:26px 20px; width:86%; max-width:340px; text-align:center;
+    border:1.5px solid rgba(255,255,255,0.1); position:relative; min-height:280px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+  }
+  .box-count{ font-size:12px; color:var(--muted); font-weight:800; }
+  .box-icon{ font-size:80px; cursor:pointer; }
+  @keyframes boxShake{
+    0%,100%{ transform:rotate(0deg); }
+    20%{ transform:rotate(-8deg); }
+    40%{ transform:rotate(8deg); }
+    60%{ transform:rotate(-6deg); }
+    80%{ transform:rotate(6deg); }
+  }
+  .box-icon.idle{ animation:boxShake 1s ease infinite; }
+  .box-icon.opening{ animation:boxOpen 0.5s ease forwards; }
+  @keyframes boxOpen{
+    0%{ transform:scale(1) rotate(0); }
+    40%{ transform:scale(1.3) rotate(-10deg); }
+    100%{ transform:scale(0) rotate(20deg); opacity:0; }
+  }
+  .reveal-card{ display:none; flex-direction:column; align-items:center; gap:6px; }
+  .reveal-card.show{ display:flex; animation:sheetUp 0.3s ease; }
+  .reveal-emo{ font-size:60px; }
+  .reveal-emo.dup{ font-size:44px; }
+  .reveal-name{ font-size:17px; font-weight:800; }
+  .reveal-new-tag{
+    background:var(--mythic); color:#fff; font-size:10px; font-weight:900;
+    padding:3px 10px; border-radius:999px; letter-spacing:0.5px;
+  }
+  .reveal-dup-tag{ font-size:13px; color:var(--gold); font-weight:800; }
+  .nextBtn{
+    margin-top:6px; padding:10px 26px; border-radius:12px; border:none; font-weight:800; font-size:13px;
+    background:linear-gradient(180deg, var(--gold), var(--gold-deep)); color:#2c1e00;
+  }
+  .tap-hint{ font-size:11.5px; color:var(--muted); }
+
+  /* Toasts */
+  #toastContainer{
+    position:fixed; top:12px; left:50%; transform:translateX(-50%);
+    display:flex; flex-direction:column; gap:8px; z-index:800; width:90%; max-width:360px;
+    align-items:center;
+  }
+  .toast{
+    background:linear-gradient(180deg, var(--panel-light), var(--panel));
+    border:1px solid var(--gold); border-radius:14px; padding:10px 16px;
+    font-size:12.5px; font-weight:700; text-align:center; width:100%;
+    box-shadow:0 6px 16px rgba(0,0,0,0.4);
+    animation:toastIn 0.3s ease, toastOut 0.4s ease 2.6s forwards;
+  }
+  @keyframes toastIn{ from{ opacity:0; transform:translateY(-12px);} to{opacity:1; transform:translateY(0);} }
+  @keyframes toastOut{ to{ opacity:0; transform:translateY(-12px);} }
+
+  .complete-banner{
+    text-align:center; font-size:15px; font-weight:900; color:var(--legendary);
+    background:rgba(255,179,0,0.1); border:1px solid var(--legendary); border-radius:14px;
+    padding:10px; margin-bottom:10px;
+  }
+
+  ::-webkit-scrollbar{ display:none; }
+</style>
+</head>
+<body class="theme-0 bg-0">
+<canvas id="confettiCanvas"></canvas>
+<div id="bigWinText"></div>
+<div id="toastContainer"></div>
+
+<div id="app">
+  <div id="topbar">
+    <div class="currencies">
+      <div class="currency" id="curCoin"><span class="ico">🪙</span><span id="coinVal">100</span></div>
+      <div class="currency" id="curGold"><span class="ico">✨</span><span id="goldVal">0</span></div>
+      <div class="currency" id="curStardust"><span class="ico">⭐</span><span id="stardustVal">0</span></div>
+    </div>
+    <div class="icons">
+      <button class="icon-btn" id="btnDaily">🎁<span class="badge" id="dailyBadge" style="display:none">!</span></button>
+      <button class="icon-btn" id="btnStats">📊</button>
+      <button class="icon-btn" id="btnShop">🛒</button>
+      <button class="icon-btn" id="btnAlbum">📖</button>
+    </div>
+  </div>
+
+  <div id="collectionBar">
+    <div class="row"><span>Collection</span><b id="collLabel">0 / 100</b></div>
+    <div class="progress-track"><div class="progress-fill" id="collFill"></div></div>
+  </div>
+
+  <div id="machine">
+    <div class="cabinet">
+      <div class="reels">
+        <div class="reel" id="reel0"><span class="sym">🍒</span></div>
+        <div class="reel" id="reel1"><span class="sym">🍋</span></div>
+        <div class="reel" id="reel2"><span class="sym">🔔</span></div>
+      </div>
+      <div id="resultText">Tekan SPIN untuk mulai mengoleksi!</div>
+      <div id="leverArea">
+        <div id="leverWrap">
+          <div id="leverBase"><div id="leverStick"><div id="leverKnob"></div></div></div>
+        </div>
+        <button id="spinBtn">SPIN<br><small>10 🪙</small></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ALBUM -->
+<div class="overlay" id="albumOverlay">
+  <div class="sheet">
+    <div class="sheet-header"><h2>📖 Album Koleksi</h2><button class="closeBtn" data-close="albumOverlay">✕</button></div>
+    <div id="albumCompleteBanner" class="complete-banner" style="display:none">🏆 COMPLETE!! Album 100% Lengkap!</div>
+    <div class="sheet-body"><div id="albumGrid"></div></div>
+  </div>
+</div>
+
+<!-- ITEM DETAIL -->
+<div class="overlay" id="itemDetailOverlay">
+  <div class="detail-card" id="detailCardContent"></div>
+</div>
+
+<!-- SHOP -->
+<div class="overlay" id="shopOverlay">
+  <div class="sheet">
+    <div class="sheet-header"><h2>🛒 Shop</h2><button class="closeBtn" data-close="shopOverlay">✕</button></div>
+    <div class="sheet-body" id="shopBody"></div>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="overlay" id="statsOverlay">
+  <div class="sheet">
+    <div class="sheet-header"><h2>📊 Statistik</h2><button class="closeBtn" data-close="statsOverlay">✕</button></div>
+    <div class="sheet-body" id="statsBody"></div>
+  </div>
+</div>
+
+<!-- DAILY -->
+<div class="overlay" id="dailyOverlay">
+  <div class="daily-card">
+    <div class="daily-gift shake" id="dailyGiftIcon">🎁</div>
+    <div style="font-weight:900; font-size:16px;">Hadiah Harian</div>
+    <div class="daily-rewards" id="dailyRewardsPreview"></div>
+    <button class="claimBtn" id="claimDailyBtn">Klaim Sekarang</button>
+    <div class="daily-sub" id="dailySub"></div>
+    <button class="closeBtn" data-close="dailyOverlay" style="margin-top:12px;">✕ Tutup</button>
+  </div>
+</div>
+
+<!-- MYSTERY BOX -->
+<div class="overlay" id="boxOverlay">
+  <div class="box-stage">
+    <div class="box-count" id="boxCountLabel">Kotak 1 / 1</div>
+    <div class="box-icon idle" id="boxIcon">📦</div>
+    <div class="tap-hint" id="boxTapHint">Ketuk kotak untuk membuka!</div>
+    <div class="reveal-card" id="revealCard">
+      <div class="reveal-emo" id="revealEmo">🐶</div>
+      <div class="reveal-new-tag" id="revealNewTag" style="display:none">ITEM BARU!</div>
+      <div class="reveal-dup-tag" id="revealDupTag" style="display:none"></div>
+      <div class="reveal-name" id="revealName"></div>
+      <div class="rarity-badge" id="revealRarity"></div>
+      <button class="nextBtn" id="boxNextBtn">Lanjut</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============================================================
+     CONFIG & DATA
+  ============================================================ */
+  var SPIN_COST = 10;
+  var STORAGE_KEY = 'luckyAlbumSlot_save_v1';
+
+  var SYMBOLS = [
+    {e:'🍒', w:30},
+    {e:'🍋', w:25},
+    {e:'🔔', w:20},
+    {e:'💎', w:12},
+    {e:'7️⃣', w:7},
+    {e:'👑', w:3},
+    {e:'⭐', w:3}
+  ];
+
+  var MATCH_REWARDS = {
+    '🍒': {coin:30,  goldMin:50,  goldMax:80,  boxes:1,  minRarity:null,        big:null},
+    '🍋': {coin:60,  goldMin:80,  goldMax:120, boxes:2,  minRarity:null,        big:null},
+    '🔔': {coin:120, goldMin:150, goldMax:200, boxes:3,  minRarity:null,        big:null},
+    '💎': {coin:250, goldMin:250, goldMax:350, boxes:5,  minRarity:'rare',      big:null},
+    '7️⃣': {coin:1000,goldMin:500, goldMax:500, boxes:10, minRarity:'legendary', big:'JACKPOT!!'},
+    '👑': {coin:3000,goldMin:1000,goldMax:1000,boxes:15, minRarity:'mythic',    big:'SUPER JACKPOT'}
+  };
+
+  var RARITY_ORDER = ['common','rare','epic','legendary','mythic'];
+  var RARITY_WEIGHT = {common:60, rare:25, epic:10, legendary:4, mythic:1};
+  var RARITY_LABEL  = {common:'Common', rare:'Rare', epic:'Epic', legendary:'Legendary', mythic:'Mythic'};
+  var RARITY_COLOR  = {common:'var(--common)', rare:'var(--rare)', epic:'var(--epic)', legendary:'var(--legendary)', mythic:'var(--mythic)'};
+  var STARDUST_VALUE = {common:5, rare:20, epic:50, legendary:150, mythic:500};
+
+  var DESC_TEMPLATES = [
+    "Suka tidur lebih lama daripada belajar.",
+    "Jago kabur kalau disuruh mandi.",
+    "Punya bakat rahasia sebagai komedian.",
+    "Selalu lapar, bahkan setelah makan besar.",
+    "Ahli kamuflase saat disuruh kerja rumah.",
+    "Ngefans berat sama dirinya sendiri.",
+    "Jalan santai walau lagi dikejar deadline.",
+    "Suka pura-pura sibuk padahal cuma rebahan.",
+    "Master dalam seni mengulur waktu.",
+    "Auranya positif, staminanya nol.",
+    "Doyan selfie walau kameranya cuma imajinasi.",
+    "Berisik pas pagi, hilang pas disuruh bantu.",
+    "Percaya diri tingkat dewa, kemampuan biasa saja.",
+    "Sering baper tanpa alasan yang jelas.",
+    "Jagoan tidur siang kelas kompetisi dunia.",
+    "Suka nyemil di waktu yang paling salah.",
+    "Gerakannya lambat tapi rasa percaya dirinya kilat.",
+    "Ahli kabur dari tanggung jawab sejak lahir.",
+    "Ngaku jenius, tapi buktinya belum ada.",
+    "Ratu drama tanpa panggung, tanpa penonton.",
+    "Selalu menang lomba diam paling lama.",
+    "Punya rencana besar, eksekusi nol besar.",
+    "Sering senyum tanpa alasan yang masuk akal.",
+    "Kalau lapar, dunia serasa berhenti berputar.",
+    "Suka menghilang pas jadwal piket tiba."
+  ];
+
+  // Base collectible data: [emoji, name]
+  var BASE_ITEMS = [
+    ['🐶','Anjing'],['🐱','Kucing'],['🐭','Tikus'],['🐹','Hamster'],['🐰','Kelinci'],
+    ['🦊','Rubah'],['🐻','Beruang'],['🐼','Panda'],['🐨','Koala'],['🐯','Harimau'],
+    ['🦁','Singa'],['🐮','Sapi'],['🐷','Babi'],['🐉','Naga'],['🐸','Katak'],
+    ['🐵','Monyet'],['🙈','Monyet Pemalu'],['🙉','Monyet Pendengar'],['🙊','Monyet Pendiam'],['🐒','Monyet Ekor Panjang'],
+    ['🐔','Ayam'],['🐧','Penguin'],['🐦','Burung'],['🐤','Anak Ayam'],['🐣','Ayam Menetas'],
+    ['🐥','Ayam Kecil'],['🦆','Bebek'],['🦅','Elang'],['🦉','Burung Hantu'],['🦇','Kelelawar'],
+    ['🐺','Serigala'],['🐗','Babi Hutan'],['🐴','Kuda'],['🦄','Unicorn'],['🐝','Lebah'],
+    ['🐛','Ulat'],['🦋','Kupu-kupu'],['🐌','Siput'],['🐞','Kepik'],['🐜','Semut'],
+    ['🦗','Belalang'],['🕷️','Laba-laba'],['🕸️','Sarang Laba-laba'],['🦂','Kalajengking'],['🐢','Kura-kura'],
+    ['🐍','Ular'],['🦎','Kadal'],['🦖','T-Rex'],['🦕','Brontosaurus'],['🐙','Gurita'],
+    ['🦑','Cumi-cumi'],['🦐','Udang'],['🦞','Lobster'],['🦀','Kepiting'],['🐡','Ikan Buntal'],
+    ['🐠','Ikan Tropis'],['🐟','Ikan'],['🐬','Lumba-lumba'],['🐳','Paus'],['🐋','Paus Besar'],
+    ['🦈','Hiu'],['🐊','Buaya'],['🐅','Macan'],['🐆','Macan Tutul'],['🦓','Zebra'],
+    ['🦍','Gorila'],['🦧','Orangutan'],['🐘','Gajah'],['🦛','Kuda Nil'],['🦏','Badak'],
+    ['🐪','Unta'],['🐫','Unta Bungkuk'],['🦒','Jerapah'],['🦘','Kanguru'],['🐃','Kerbau'],
+    ['🐂','Sapi Jantan'],['🐄','Sapi Perah'],['🐎','Kuda Pacu'],['🐖','Babi Ternak'],['🐏','Domba Jantan'],
+    ['🐑','Domba'],['🦙','Llama'],['🐐','Kambing'],['🦌','Rusa'],['🐕','Anjing Ras'],
+    ['🐩','Pudel'],['🦮','Anjing Penuntun'],['🐈','Kucing Ras'],['🐓','Ayam Jago'],['🦃','Kalkun'],
+    ['🦚','Merak'],['🦜','Beo'],['🦢','Angsa'],['🦩','Flamingo'],['🕊️','Merpati'],
+    ['🐇','Kelinci Liar'],['🦝','Rakun'],['🦨','Sigung'],['🦡','Musang'],['🦦','Berang-berang']
+  ];
+
+  var RARE_IDS = [8,9,6,7,5,88,85,33,65,68,69,71,72,74,82,83,84,91,94,93,58,59,50,51,54];
+  var EPIC_IDS = [11,10,31,66,67,70,73,61,62,28];
+  var LEGENDARY_IDS = [14,48,49,60];
+  var MYTHIC_IDS = [34];
+
+  function buildCollectibles(){
+    var rarityMap = {};
+    RARE_IDS.forEach(function(id){ rarityMap[id]='rare'; });
+    EPIC_IDS.forEach(function(id){ rarityMap[id]='epic'; });
+    LEGENDARY_IDS.forEach(function(id){ rarityMap[id]='legendary'; });
+    MYTHIC_IDS.forEach(function(id){ rarityMap[id]='mythic'; });
+
+    var list = [];
+    for(var i=0;i<BASE_ITEMS.length;i++){
+      var id = i+1;
+      var rarity = rarityMap[id] || 'common';
+      list.push({
+        id:id,
+        emoji:BASE_ITEMS[i][0],
+        name:BASE_ITEMS[i][1],
+        rarity:rarity,
+        desc:DESC_TEMPLATES[i % DESC_TEMPLATES.length]
+      });
+    }
+    return list;
+  }
+
+  var COLLECTIBLES = buildCollectibles();
+  var BY_ID = {};
+  var BY_RARITY = {common:[],rare:[],epic:[],legendary:[],mythic:[]};
+  COLLECTIBLES.forEach(function(c){
+    BY_ID[c.id] = c;
+    BY_RARITY[c.rarity].push(c);
+  });
+
+  var THEMES = ['Klasik Emas','Neon Ungu','Sunset Api'];
+  var BACKGROUNDS = ['Malam Biru','Ungu Kosmik','Senja Merah'];
+  var EFFECTS = ['Confetti Standar','Confetti Mewah'];
+
+  var ACHIEVEMENTS = [
+    {id:'spin100',  label:'Spin 100 kali',        cond:function(s){ return s.stats.spins>=100; },  reward:{coin:100, gold:0}},
+    {id:'spin500',  label:'Spin 500 kali',        cond:function(s){ return s.stats.spins>=500; },  reward:{coin:500, gold:200}},
+    {id:'spin1000', label:'Spin 1000 kali',       cond:function(s){ return s.stats.spins>=1000; }, reward:{coin:1000,gold:500}},
+    {id:'legend10', label:'Dapatkan 10 Legendary', cond:function(s){ return s.stats.legendaryCount>=10; }, reward:{coin:0, gold:1000}},
+    {id:'album50',  label:'Lengkapi Album 50%',   cond:function(s){ return albumOwnedCount()>=50; }, reward:{coin:0, gold:1500}},
+    {id:'album100', label:'Lengkapi Album 100%',  cond:function(s){ return albumOwnedCount()>=100; },reward:{coin:5000,gold:5000}}
+  ];
+
+  /* ============================================================
+     STATE
+  ============================================================ */
+  function defaultState(){
+    return {
+      coin:100, gold:0, stardust:0,
+      album:{}, // id -> count
+      stats:{ spins:0, jackpot:0, superJackpot:0, totalGoldEarned:0, totalCoinEarned:0, legendaryCount:0 },
+      achievements:{},
+      lastDaily:null,
+      themeIndex:0, unlockedThemes:[0],
+      bgIndex:0, unlockedBg:[0],
+      effectIndex:0, unlockedEffects:[0]
+    };
+  }
+  var state = loadState();
+
+  function loadState(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return defaultState();
+      var parsed = JSON.parse(raw);
+      var d = defaultState();
+      for(var k in d){ if(parsed[k]===undefined) parsed[k]=d[k]; }
+      return parsed;
+    }catch(e){ return defaultState(); }
+  }
+  function saveState(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+  }
+
+  function albumOwnedCount(){
+    var n=0;
+    for(var id in state.album){ if(state.album[id]>0) n++; }
+    return n;
+  }
+
+  /* ============================================================
+     AUDIO
+  ============================================================ */
+  var actx = null;
+  function getCtx(){
+    if(!actx){
+      try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ actx=null; }
+    }
+    return actx;
+  }
+  function tone(freq, dur, type, delay, vol){
+    var ctx = getCtx(); if(!ctx) return;
+    delay = delay||0; vol = vol===undefined?0.18:vol;
+    var t0 = ctx.currentTime + delay;
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = type||'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol, t0+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0+dur+0.02);
+  }
+  function sfxClick(){ tone(880,0.06,'square',0,0.08); }
+  function sfxReelStop(){ tone(320,0.08,'triangle',0,0.12); }
+  function sfxWin(){ tone(523,0.12,'triangle',0,0.15); tone(659,0.12,'triangle',0.1,0.15); tone(784,0.18,'triangle',0.2,0.15); }
+  function sfxJackpot(){
+    var notes=[523,659,784,1046,1318];
+    notes.forEach(function(f,i){ tone(f,0.25,'sawtooth',i*0.09,0.14); });
+  }
+  function sfxBox(){ tone(440,0.05,'square',0,0.1); tone(660,0.08,'square',0.05,0.1); }
+  function sfxCollect(){ tone(700,0.1,'sine',0,0.14); tone(900,0.14,'sine',0.08,0.14); }
+
+  function vibrate(pattern){
+    if(navigator.vibrate){ try{ navigator.vibrate(pattern); }catch(e){} }
+  }
+
+  /* ============================================================
+     CONFETTI
+  ============================================================ */
+  var canvas = document.getElementById('confettiCanvas');
+  var ctx2d = canvas.getContext('2d');
+  var particles = [];
+  var confettiRunning = false;
+  function resizeCanvas(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  var CONFETTI_COLORS = ['#ffd54a','#ff5470','#4fc3f7','#c17dff','#ffffff','#ffb300'];
+  function launchConfetti(count, big){
+    for(var i=0;i<count;i++){
+      particles.push({
+        x: Math.random()*canvas.width,
+        y: -20 - Math.random()*canvas.height*0.3,
+        vx: (Math.random()-0.5)*(big?6:3),
+        vy: 2 + Math.random()*(big?6:3),
+        size: 5 + Math.random()*(big?8:5),
+        color: CONFETTI_COLORS[Math.floor(Math.random()*CONFETTI_COLORS.length)],
+        rot: Math.random()*360,
+        vr: (Math.random()-0.5)*12,
+        life: 0,
+        maxLife: 140 + Math.random()*80
+      });
+    }
+    if(!confettiRunning){ confettiRunning = true; requestAnimationFrame(confettiLoop); }
+  }
+  function confettiLoop(){
+    ctx2d.clearRect(0,0,canvas.width,canvas.height);
+    var alive=[];
+    for(var i=0;i<particles.length;i++){
+      var p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.rot += p.vr; p.life++;
+      if(p.life < p.maxLife && p.y < canvas.height+30){
+        ctx2d.save();
+        ctx2d.translate(p.x,p.y);
+        ctx2d.rotate(p.rot*Math.PI/180);
+        ctx2d.fillStyle = p.color;
+        ctx2d.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.6);
+        ctx2d.restore();
+        alive.push(p);
+      }
+    }
+    particles = alive;
+    if(particles.length>0){ requestAnimationFrame(confettiLoop); }
+    else { confettiRunning=false; ctx2d.clearRect(0,0,canvas.width,canvas.height); }
+  }
+
+  /* ============================================================
+     UI HELPERS
+  ============================================================ */
+  var $ = function(id){ return document.getElementById(id); };
+
+  function flashCurrency(el){
+    el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+  }
+
+  function updateCurrencyUI(animate){
+    $('coinVal').textContent = Math.floor(state.coin);
+    $('goldVal').textContent = Math.floor(state.gold);
+    $('stardustVal').textContent = Math.floor(state.stardust);
+    if(animate){
+      flashCurrency($('curCoin')); flashCurrency($('curGold')); flashCurrency($('curStardust'));
+    }
+  }
+
+  function updateCollectionBar(){
+    var owned = albumOwnedCount();
+    $('collLabel').textContent = owned + ' / 100';
+    $('collFill').style.width = owned + '%';
+  }
+
+  function updateSpinBtnState(){
+    var btn = $('spinBtn');
+    if(state.coin < SPIN_COST){ btn.classList.add('disabled'); }
+    else{ btn.classList.remove('disabled'); }
+  }
+
+  function showToast(msg){
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    $('toastContainer').appendChild(t);
+    setTimeout(function(){ if(t.parentNode) t.parentNode.removeChild(t); }, 3100);
+  }
+
+  function openOverlay(id){ $(id).classList.add('active'); }
+  function closeOverlay(id){ $(id).classList.remove('active'); }
+
+  document.querySelectorAll('[data-close]').forEach(function(btn){
+    btn.addEventListener('click', function(){ closeOverlay(btn.getAttribute('data-close')); sfxClick(); });
+  });
+
+  function showBigWin(text){
+    var el = $('bigWinText');
+    el.textContent = text;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+
+  function shakeScreen(){
+    var app = $('app');
+    app.classList.remove('shake-screen'); void app.offsetWidth; app.classList.add('shake-screen');
+    setTimeout(function(){ app.classList.remove('shake-screen'); }, 520);
+  }
+
+  /* ============================================================
+     RANDOM HELPERS
+  ============================================================ */
+  function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+  function weightedPick(items, weightKey){
+    var total = 0;
+    items.forEach(function(it){ total += it[weightKey]; });
+    var r = Math.random()*total;
+    for(var i=0;i<items.length;i++){
+      r -= items[i][weightKey];
+      if(r<=0) return items[i];
+    }
+    return items[items.length-1];
+  }
+  function pickSymbol(){ return weightedPick(SYMBOLS,'w').e; }
+
+  function pickRarity(){
+    var pool = RARITY_ORDER.map(function(r){ return {r:r, w:RARITY_WEIGHT[r]}; });
+    return weightedPick(pool,'w').r;
+  }
+  function pickRarityAtLeast(minRarity){
+    var minIdx = RARITY_ORDER.indexOf(minRarity);
+    var pool = RARITY_ORDER.filter(function(r,idx){ return idx>=minIdx; }).map(function(r){ return {r:r, w:RARITY_WEIGHT[r]}; });
+    return weightedPick(pool,'w').r;
+  }
+  function pickCollectibleByRarity(rarity){
+    var arr = BY_RARITY[rarity];
+    return arr[randInt(0,arr.length-1)];
+  }
+
+  /* ============================================================
+     COLLECTIBLE GRANTING
+  ============================================================ */
+  function grantCollectible(item){
+    var owned = state.album[item.id] || 0;
+    var result = { item:item, isDup:false, stardustGain:0 };
+    if(owned>0){
+      var gain = STARDUST_VALUE[item.rarity];
+      state.stardust += gain;
+      state.album[item.id] = owned+1;
+      result.isDup = true;
+      result.stardustGain = gain;
+    }else{
+      state.album[item.id] = 1;
+      result.isDup = false;
+    }
+    if(item.rarity==='legendary' || item.rarity==='mythic'){
+      state.stats.legendaryCount++;
+    }
+    return result;
+  }
+
+  /* ============================================================
+     MYSTERY BOX FLOW
+  ============================================================ */
+  var boxQueue = [];
+  var boxQueueTotal = 0;
+
+  function prepareBoxes(count, minRarity){
+    var results = [];
+    for(var i=0;i<count;i++){
+      var rarity;
+      if(i===0 && minRarity){ rarity = pickRarityAtLeast(minRarity); }
+      else{ rarity = pickRarity(); }
+      var item = pickCollectibleByRarity(rarity);
+      results.push({rarity:rarity, item:item});
+    }
+    return results;
+  }
+
+  function startBoxSequence(count, minRarity){
+    if(count<=0) return;
+    boxQueue = prepareBoxes(count, minRarity);
+    boxQueueTotal = count;
+    openOverlay('boxOverlay');
+    renderBoxStage();
+  }
+
+  function renderBoxStage(){
+    var remaining = boxQueue.length;
+    var current = boxQueueTotal - remaining + 1;
+    $('boxCountLabel').textContent = 'Kotak ' + current + ' / ' + boxQueueTotal;
+    $('boxIcon').className = 'box-icon idle';
+    $('boxIcon').textContent = '📦';
+    $('boxTapHint').style.display = 'block';
+    $('revealCard').classList.remove('show');
+  }
+
+  $('boxIcon').addEventListener('click', function(){
+    if(boxQueue.length===0) return;
+    if($('boxIcon').classList.contains('opening')) return;
+    var box = boxQueue[0];
+    $('boxIcon').classList.add('opening');
+    $('boxTapHint').style.display = 'none';
+    sfxBox();
+    setTimeout(function(){
+      revealBox(box);
+    }, 420);
+  });
+
+  function revealBox(box){
+    var res = grantCollectible(box.item);
+    sfxCollect();
+    saveState();
+    updateCurrencyUI(true);
+    updateCollectionBar();
+    checkAchievements();
+
+    $('revealEmo').className = 'reveal-emo' + (res.isDup?' dup':'');
+    $('revealEmo').textContent = box.item.emoji;
+    $('revealName').textContent = box.item.name;
+    var badge = $('revealRarity');
+    badge.textContent = RARITY_LABEL[box.rarity];
+    badge.style.background = RARITY_COLOR[box.rarity];
+
+    if(res.isDup){
+      $('revealNewTag').style.display = 'none';
+      $('revealDupTag').style.display = 'block';
+      $('revealDupTag').textContent = '+' + res.stardustGain + ' ⭐ Stardust';
+    }else{
+      $('revealNewTag').style.display = 'block';
+      $('revealDupTag').style.display = 'none';
+    }
+    $('revealCard').classList.add('show');
+  }
+
+  $('boxNextBtn').addEventListener('click', function(){
+    sfxClick();
+    boxQueue.shift();
+    if(boxQueue.length>0){ renderBoxStage(); }
+    else{
+      closeOverlay('boxOverlay');
+      renderAlbumIfOpen();
+    }
+  });
+
+  /* ============================================================
+     SPIN LOGIC
+  ============================================================ */
+  var isSpinning = false;
+
+  function setReelSymbol(idx, sym, bounce){
+    var el = document.querySelector('#reel'+idx+' .sym');
+    el.textContent = sym;
+    if(bounce){ el.classList.remove('bounce'); void el.offsetWidth; el.classList.add('bounce'); }
+  }
+
+  var reelIntervals = [null,null,null];
+  function startReelSpin(idx){
+    var reel = $('reel'+idx);
+    reel.classList.add('spinning');
+    reelIntervals[idx] = setInterval(function(){
+      setReelSymbol(idx, pickSymbol(), false);
+    }, 60);
+  }
+  function stopReelSpin(idx, finalSym){
+    clearInterval(reelIntervals[idx]);
+    var reel = $('reel'+idx);
+    reel.classList.remove('spinning');
+    setReelSymbol(idx, finalSym, true);
+    sfxReelStop();
+  }
+
+  function doSpin(){
+    if(isSpinning) return;
+    if(state.coin < SPIN_COST){
+      showToast('Coin tidak cukup! Kunjungi Shop atau klaim hadiah harian.');
+      return;
+    }
+    isSpinning = true;
+    state.coin -= SPIN_COST;
+    updateCurrencyUI(true);
+    updateSpinBtnState();
+    saveState();
+
+    $('resultText').textContent = 'Berputar...';
+    $('resultText').classList.remove('win');
+    $('reel0').classList.remove('win'); $('reel1').classList.remove('win'); $('reel2').classList.remove('win');
+
+    var leverWrap = $('leverWrap');
+    leverWrap.classList.add('pulled');
+    var spinBtn = $('spinBtn');
+    spinBtn.classList.add('pressed');
+    sfxClick();
+    setTimeout(function(){ leverWrap.classList.remove('pulled'); spinBtn.classList.remove('pressed'); }, 260);
+
+    var finalSyms = [pickSymbol(), pickSymbol(), pickSymbol()];
+
+    startReelSpin(0); startReelSpin(1); startReelSpin(2);
+
+    setTimeout(function(){ stopReelSpin(0, finalSyms[0]); }, 650);
+    setTimeout(function(){ stopReelSpin(1, finalSyms[1]); }, 950);
+    setTimeout(function(){
+      stopReelSpin(2, finalSyms[2]);
+      setTimeout(function(){ evaluateSpin(finalSyms); }, 280);
+    }, 1350);
+  }
+
+  function evaluateSpin(syms){
+    state.stats.spins++;
+    var isMatch = (syms[0]===syms[1] && syms[1]===syms[2]);
+
+    if(!isMatch){
+      var g = randInt(10,30);
+      state.gold += g;
+      state.stats.totalGoldEarned += g;
+      $('resultText').textContent = 'Belum beruntung... +' + g + ' ✨ Gold';
+      isSpinning = false;
+      updateCurrencyUI(true);
+      updateSpinBtnState();
+      saveState();
+      checkAchievements();
+      return;
+    }
+
+    var sym = syms[0];
+    var reward = MATCH_REWARDS[sym];
+    var goldGain = reward.goldMin===reward.goldMax ? reward.goldMin : randInt(reward.goldMin, reward.goldMax);
+
+    state.coin += reward.coin;
+    state.gold += goldGain;
+    state.stats.totalCoinEarned += reward.coin;
+    state.stats.totalGoldEarned += goldGain;
+
+    $('reel0').classList.add('win'); $('reel1').classList.add('win'); $('reel2').classList.add('win');
+    $('resultText').classList.add('win');
+    $('resultText').textContent = sym+sym+sym+'  +'+reward.coin+' 🪙  +'+goldGain+' ✨';
+
+    if(sym==='7️⃣'){ state.stats.jackpot++; }
+    if(sym==='👑'){ state.stats.superJackpot++; }
+
+    var effectLevel = state.effectIndex;
+
+    if(reward.big){
+      showBigWin(reward.big + '!!');
+      shakeScreen();
+      vibrate(sym==='👑' ? [80,60,80,60,200] : [100,80,100]);
+      launchConfetti(effectLevel>=1 ? 260 : 160, true);
+      sfxJackpot();
+    }else{
+      launchConfetti(effectLevel>=1 ? 90 : 45, false);
+      sfxWin();
+    }
+
+    updateCurrencyUI(true);
+    updateSpinBtnState();
+    saveState();
+    checkAchievements();
+
+    isSpinning = false;
+
+    setTimeout(function(){
+      startBoxSequence(reward.boxes, reward.minRarity);
+    }, reward.big ? 900 : 500);
+  }
+
+  $('spinBtn').addEventListener('click', doSpin);
+
+  /* ============================================================
+     ALBUM RENDER
+  ============================================================ */
+  function renderAlbumIfOpen(){
+    if($('albumOverlay').classList.contains('active')) renderAlbum();
+  }
+
+  function renderAlbum(){
+    var grid = $('albumGrid');
+    grid.innerHTML = '';
+    COLLECTIBLES.forEach(function(c){
+      var owned = state.album[c.id] || 0;
+      var cell = document.createElement('div');
+      cell.className = 'album-cell ' + (owned>0 ? 'owned' : 'locked');
+      var dot = document.createElement('div');
+      dot.className = 'rdot';
+      dot.style.background = RARITY_COLOR[c.rarity];
+      cell.appendChild(dot);
+      var emo = document.createElement('div');
+      emo.className = 'emo';
+      emo.textContent = owned>0 ? c.emoji : '❔';
+      cell.appendChild(emo);
+      if(owned>1){
+        var cnt = document.createElement('div');
+        cnt.className = 'count';
+        cnt.textContent = 'x'+owned;
+        cell.appendChild(cnt);
+      }
+      cell.addEventListener('click', function(){ sfxClick(); showItemDetail(c, owned); });
+      grid.appendChild(cell);
+    });
+    var owned = albumOwnedCount();
+    $('albumCompleteBanner').style.display = owned>=100 ? 'block' : 'none';
+    updateCollectionBar();
+  }
+
+  function showItemDetail(c, owned){
+    var content = $('detailCardContent');
+    if(owned>0){
+      content.innerHTML =
+        '<div class="detail-emo">'+c.emoji+'</div>'+
+        '<div class="detail-name">'+c.name+'</div>'+
+        '<div class="rarity-badge" style="background:'+RARITY_COLOR[c.rarity]+'">'+RARITY_LABEL[c.rarity]+'</div>'+
+        '<div class="detail-desc">"'+c.desc+'"</div>'+
+        '<div class="detail-owned-count">Dimiliki: x'+owned+'</div>';
+    }else{
+      content.innerHTML =
+        '<div class="detail-emo">❔</div>'+
+        '<div class="detail-name">???</div>'+
+        '<div class="rarity-badge" style="background:'+RARITY_COLOR[c.rarity]+'">'+RARITY_LABEL[c.rarity]+'</div>'+
+        '<div class="detail-desc">Belum ditemukan. Terus koleksi untuk membuka!</div>';
+    }
+    openOverlay('itemDetailOverlay');
+  }
+  $('itemDetailOverlay').addEventListener('click', function(e){
+    if(e.target.id==='itemDetailOverlay'){ closeOverlay('itemDetailOverlay'); }
+  });
+
+  $('btnAlbum').addEventListener('click', function(){ sfxClick(); renderAlbum(); openOverlay('albumOverlay'); });
+
+  /* ============================================================
+     SHOP
+  ============================================================ */
+  function canAfford(cost, currency){ return state[currency] >= cost; }
+
+  function spendAndNotify(cost, currency, label){
+    state[currency] -= cost;
+    updateCurrencyUI(true);
+    saveState();
+  }
+
+  function renderShop(){
+    var body = $('shopBody');
+    body.innerHTML = '';
+
+    function section(title){
+      var h = document.createElement('div');
+      h.className = 'shop-section-title';
+      h.textContent = title;
+      body.appendChild(h);
+    }
+    function itemRow(ico, name, costLabel, canBuy, onBuy){
+      var row = document.createElement('div');
+      row.className = 'shop-item';
+      row.innerHTML =
+        '<div class="info"><div class="ico">'+ico+'</div><div><div class="name">'+name+'</div><div class="cost">'+costLabel+'</div></div></div>';
+      var btn = document.createElement('button');
+      btn.className = 'buyBtn' + (canBuy?'':' disabled');
+      btn.textContent = 'Beli';
+      btn.addEventListener('click', function(){
+        if(!canBuy){ showToast('Saldo tidak cukup!'); return; }
+        sfxClick(); onBuy(); renderShop();
+      });
+      row.appendChild(btn);
+      body.appendChild(row);
+    }
+
+    section('Tukar Coin');
+    itemRow('🪙','Beli 10 Coin','20 ✨ Gold', canAfford(20,'gold'), function(){
+      spendAndNotify(20,'gold'); state.coin+=10; updateCurrencyUI(true); saveState(); showToast('+10 🪙 Coin');
+    });
+    itemRow('🪙','Beli 50 Coin','80 ✨ Gold', canAfford(80,'gold'), function(){
+      spendAndNotify(80,'gold'); state.coin+=50; updateCurrencyUI(true); saveState(); showToast('+50 🪙 Coin');
+    });
+    itemRow('🪙','Beli 100 Coin','150 ✨ Gold', canAfford(150,'gold'), function(){
+      spendAndNotify(150,'gold'); state.coin+=100; updateCurrencyUI(true); saveState(); showToast('+100 🪙 Coin');
+    });
+
+    section('Mystery Box & Koleksi');
+    itemRow('📦','Mystery Box','300 ✨ Gold', canAfford(300,'gold'), function(){
+      spendAndNotify(300,'gold'); closeOverlay('shopOverlay'); startBoxSequence(1,null);
+    });
+    itemRow('🟦','Random Rare','500 ⭐ Stardust', canAfford(500,'stardust'), function(){
+      spendAndNotify(500,'stardust'); closeOverlay('shopOverlay'); startBoxSequence(1,'rare');
+    });
+    itemRow('🟪','Random Epic','1500 ⭐ Stardust', canAfford(1500,'stardust'), function(){
+      spendAndNotify(1500,'stardust'); closeOverlay('shopOverlay'); startBoxSequence(1,'epic');
+    });
+    itemRow('🟨','Random Legendary','5000 ⭐ Stardust', canAfford(5000,'stardust'), function(){
+      spendAndNotify(5000,'stardust'); closeOverlay('shopOverlay'); startBoxSequence(1,'legendary');
+    });
+
+    section('Kustomisasi');
+    itemRow('🎨','Tema Slot Baru','2000 ✨ Gold', canAfford(2000,'gold') && state.unlockedThemes.length<THEMES.length, function(){
+      spendAndNotify(2000,'gold'); unlockNext('unlockedThemes',THEMES.length); showToast('Tema baru terbuka!');
+    });
+    itemRow('✨','Efek Slot Baru','5000 ✨ Gold', canAfford(5000,'gold') && state.unlockedEffects.length<EFFECTS.length, function(){
+      spendAndNotify(5000,'gold'); unlockNext('unlockedEffects',EFFECTS.length); showToast('Efek baru terbuka!');
+    });
+    itemRow('🖼️','Background Baru','3000 ✨ Gold', canAfford(3000,'gold') && state.unlockedBg.length<BACKGROUNDS.length, function(){
+      spendAndNotify(3000,'gold'); unlockNext('unlockedBg',BACKGROUNDS.length); showToast('Background baru terbuka!');
+    });
+
+    section('Pilih Tema');
+    renderSwatchRow(body, THEMES, state.unlockedThemes, state.themeIndex, function(i){
+      state.themeIndex=i; applyCosmetics(); saveState(); renderShop();
+    });
+    section('Pilih Background');
+    renderSwatchRow(body, BACKGROUNDS, state.unlockedBg, state.bgIndex, function(i){
+      state.bgIndex=i; applyCosmetics(); saveState(); renderShop();
+    });
+    section('Pilih Efek');
+    renderSwatchRow(body, EFFECTS, state.unlockedEffects, state.effectIndex, function(i){
+      state.effectIndex=i; saveState(); renderShop();
+    });
+  }
+
+  function unlockNext(key, max){
+    var arr = state[key];
+    if(arr.length<max){ arr.push(arr.length); }
+  }
+
+  function renderSwatchRow(body, names, unlocked, active, onPick){
+    var wrap = document.createElement('div');
+    wrap.className = 'theme-swatches';
+    names.forEach(function(name, i){
+      var isUnlocked = unlocked.indexOf(i)>=0;
+      var sw = document.createElement('div');
+      sw.className = 'swatch' + (isUnlocked?' unlocked':' locked') + (active===i?' active':'');
+      sw.textContent = name;
+      if(isUnlocked){
+        sw.addEventListener('click', function(){ sfxClick(); onPick(i); });
+      }
+      wrap.appendChild(sw);
+    });
+    body.appendChild(wrap);
+  }
+
+  function applyCosmetics(){
+    document.body.className = 'theme-'+state.themeIndex+' bg-'+state.bgIndex;
+  }
+
+  $('btnShop').addEventListener('click', function(){ sfxClick(); renderShop(); openOverlay('shopOverlay'); });
+
+  /* ============================================================
+     STATS
+  ============================================================ */
+  function renderStats(){
+    var body = $('statsBody');
+    var owned = albumOwnedCount();
+    var pct = Math.round(owned);
+    var rows = [
+      ['Jumlah Spin', state.stats.spins],
+      ['Jumlah Jackpot (7️⃣7️⃣7️⃣)', state.stats.jackpot],
+      ['Jumlah Super Jackpot (👑👑👑)', state.stats.superJackpot],
+      ['Total Gold Didapat', state.stats.totalGoldEarned],
+      ['Total Coin Didapat', state.stats.totalCoinEarned],
+      ['Koleksi Legendary/Mythic', state.stats.legendaryCount],
+      ['Progress Album', owned+' / 100 ('+pct+'%)']
+    ];
+    body.innerHTML = '';
+    rows.forEach(function(r){
+      var row = document.createElement('div');
+      row.className = 'stat-row';
+      row.innerHTML = '<span>'+r[0]+'</span><b>'+r[1]+'</b>';
+      body.appendChild(row);
+    });
+
+    var h = document.createElement('div');
+    h.className = 'shop-section-title';
+    h.textContent = 'Achievement';
+    body.appendChild(h);
+    ACHIEVEMENTS.forEach(function(a){
+      var done = !!state.achievements[a.id];
+      var row = document.createElement('div');
+      row.className = 'stat-row';
+      row.innerHTML = '<span>'+(done?'✅ ':'⬜ ')+a.label+'</span><b>'+(done?'Selesai':'Belum')+'</b>';
+      body.appendChild(row);
+    });
+  }
+  $('btnStats').addEventListener('click', function(){ sfxClick(); renderStats(); openOverlay('statsOverlay'); });
+
+  /* ============================================================
+     ACHIEVEMENTS
+  ============================================================ */
+  function checkAchievements(){
+    var changed = false;
+    ACHIEVEMENTS.forEach(function(a){
+      if(!state.achievements[a.id] && a.cond(state)){
+        state.achievements[a.id] = true;
+        if(a.reward.coin) state.coin += a.reward.coin;
+        if(a.reward.gold) state.gold += a.reward.gold;
+        showToast('🏆 Achievement: '+a.label+'!');
+        changed = true;
+      }
+    });
+    if(changed){ updateCurrencyUI(true); saveState(); }
+  }
+
+  /* ============================================================
+     DAILY REWARD
+  ============================================================ */
+  function todayStr(){
+    var d = new Date();
+    return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+  }
+  function dailyAvailable(){ return state.lastDaily !== todayStr(); }
+
+  function renderDaily(){
+    var avail = dailyAvailable();
+    $('dailyRewardsPreview').innerHTML = '<span>+50 🪙</span><span>+30 ✨</span><span>+1 📦</span>';
+    var btn = $('claimDailyBtn');
+    var giftIcon = $('dailyGiftIcon');
+    if(avail){
+      btn.classList.remove('disabled');
+      btn.textContent = 'Klaim Sekarang';
+      giftIcon.classList.add('shake');
+      $('dailySub').textContent = 'Kembali setiap hari untuk hadiah gratis!';
+    }else{
+      btn.classList.add('disabled');
+      btn.textContent = 'Sudah Diklaim';
+      giftIcon.classList.remove('shake');
+      $('dailySub').textContent = 'Sudah diklaim hari ini. Kembali besok!';
+    }
+    $('dailyBadge').style.display = avail ? 'flex' : 'none';
+  }
+
+  $('claimDailyBtn').addEventListener('click', function(){
+    if(!dailyAvailable()){ showToast('Sudah diklaim hari ini!'); return; }
+    state.lastDaily = todayStr();
+    state.coin += 50;
+    state.gold += 30;
+    sfxCollect();
+    updateCurrencyUI(true);
+    saveState();
+    renderDaily();
+    closeOverlay('dailyOverlay');
+    showToast('Hadiah harian diklaim! +50 🪙 +30 ✨');
+    setTimeout(function(){ startBoxSequence(1, null); }, 400);
+  });
+
+  $('btnDaily').addEventListener('click', function(){ sfxClick(); renderDaily(); openOverlay('dailyOverlay'); });
+
+  /* ============================================================
+     INIT
+  ============================================================ */
+  function init(){
+    applyCosmetics();
+    updateCurrencyUI(false);
+    updateCollectionBar();
+    updateSpinBtnState();
+    renderDaily();
+    checkAchievements();
+  }
+  init();
+
+})();
+</script>
+</body>
+</html>

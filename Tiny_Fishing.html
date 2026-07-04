@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pastel Tiny Fishing</title>
+  <style>
+    :root {
+      --ui-bg: rgba(255, 255, 255, 0.82);
+      --ui-border: rgba(255, 255, 255, 0.95);
+      --text-dark: #2f2a44;
+      --btn: #a494f2;
+      --btn2: #7fc8b9;
+      --btn-disabled: #c8c2e8;
+      --gold: #e6a93a;
+      --worm: #d66fa1;
+      --danger: #d85f7a;
+      --menu-bg: #efe3ff;
+      --shop-bg: #dcf7ec;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+      background: #c7e9ff;
+      color: var(--text-dark);
+      touch-action: none;
+    }
+
+    #gameWrap { position: fixed; inset: 0; background: var(--menu-bg); }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+
+    .top-ui {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: center;
+      z-index: 20;
+    }
+
+    .left-ui, .right-ui { display: flex; gap: 8px; align-items: center; }
+
+    .pill, .btn-mini {
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+      backdrop-filter: blur(4px);
+    }
+
+    .btn-mini { border: none; cursor: pointer; }
+    .gold { color: var(--gold); }
+    .worm { color: var(--worm); }
+
+    .panel {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: min(92vw, 520px);
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 16px;
+      padding: 14px;
+      z-index: 30;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      backdrop-filter: blur(4px);
+    }
+
+    .panel h2 { margin: 4px 0 10px; text-align: center; color: #4b3f7b; font-size: 18px; }
+    .panel p { margin: 6px 0; font-size: 13px; text-align: center; }
+
+    .menu-btns { display: grid; gap: 10px; margin-top: 10px; }
+    .btn {
+      border: none; border-radius: 12px; padding: 12px;
+      font-size: 14px; font-weight: 700; color: white; cursor: pointer;
+      background: var(--btn);
+    }
+    .btn.secondary { background: var(--btn2); }
+    .btn.danger-btn { background: var(--danger); }
+    .btn:disabled { background: var(--btn-disabled); cursor: default; }
+
+    #shopPanel {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+      width: min(94vw, 560px);
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 16px; padding: 12px; z-index: 25;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      display: none;
+      max-height: 68vh;
+      overflow: auto;
+    }
+
+    .upgrade-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px;
+      margin: 8px 0; align-items: center;
+      border-bottom: 1px dashed rgba(75,63,123,0.18);
+      padding-bottom: 8px;
+    }
+    .upgrade-row:last-child { border-bottom: none; }
+    .upgrade-info { font-size: 12px; line-height: 1.25; }
+    .upgrade-info b { display: block; font-size: 13px; color: #3a315f; margin-bottom: 2px; }
+
+    .buy-btn {
+      border: none; border-radius: 10px; background: var(--btn);
+      color: white; font-weight: 700; padding: 9px 10px; font-size: 12px;
+      min-width: 122px; cursor: pointer;
+    }
+
+    #modalOverlay {
+      position: absolute; inset: 0; background: rgba(35,31,54,0.24);
+      display: none; z-index: 40;
+    }
+
+    #modalBox {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: min(88vw, 380px); background: #fff; border-radius: 14px;
+      padding: 14px; text-align: center;
+    }
+
+    #modalText { font-size: 14px; margin-bottom: 12px; }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .danger { background: var(--danger); }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="top-ui">
+      <div class="left-ui">
+        <button class="btn-mini" id="backBtn">⬅ Kembali</button>
+      </div>
+      <div class="right-ui">
+        <div class="pill"><span class="gold">Gold:</span> <span id="goldText">0</span></div>
+        <div class="pill"><span class="worm">Cacing:</span> <span id="wormText">0</span></div>
+      </div>
+    </div>
+
+    <div class="panel" id="mainMenu">
+      <h2>Pastel Tiny Fishing</h2>
+      <p>Game memancing santai dengan gaya pastel.</p>
+      <div class="menu-btns">
+        <button class="btn" id="startBtn">Mulai Permainan</button>
+        <button class="btn secondary" id="openShopBtn">Buka Shop</button>
+        <button class="btn danger-btn" id="resetBtn">Reset Data</button>
+      </div>
+    </div>
+
+    <div id="shopPanel">
+      <h2 style="margin:4px 0 8px; text-align:center; color:#4b3f7b;">Shop & Upgrade</h2>
+      <div class="upgrade-row"><div class="upgrade-info"><b>Upgrade Kedalaman</b><div id="depthInfo"></div></div><button class="buy-btn" data-item="depth">Beli</button></div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>Upgrade Kapasitas</b><div id="capacityInfo"></div></div><button class="buy-btn" data-item="capacity">Beli</button></div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>Pendapatan Pasif</b><div id="passiveInfo"></div></div><button class="buy-btn" data-item="passive">Beli</button></div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>Upgrade Kecepatan Reel</b><div id="reelInfo"></div></div><button class="buy-btn" data-item="reel">Beli</button></div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>Upgrade Kecepatan Drop</b><div id="dropInfo"></div></div><button class="buy-btn" data-item="drop">Beli</button></div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>Umpan Cacing x1 (Unlimited)</b><div id="wormInfo"></div></div><button class="buy-btn" data-item="worm">Beli</button></div>
+    </div>
+
+    <div id="modalOverlay">
+      <div id="modalBox">
+        <div id="modalText"></div>
+        <div class="modal-actions" id="modalActions"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const goldText = document.getElementById("goldText");
+    const wormText = document.getElementById("wormText");
+    const backBtn = document.getElementById("backBtn");
+    const mainMenu = document.getElementById("mainMenu");
+    const startBtn = document.getElementById("startBtn");
+    const openShopBtn = document.getElementById("openShopBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const shopPanel = document.getElementById("shopPanel");
+    const gameWrap = document.getElementById("gameWrap");
+    const depthInfo = document.getElementById("depthInfo");
+    const capacityInfo = document.getElementById("capacityInfo");
+    const passiveInfo = document.getElementById("passiveInfo");
+    const reelInfo = document.getElementById("reelInfo");
+    const dropInfo = document.getElementById("dropInfo");
+    const wormInfo = document.getElementById("wormInfo");
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalText = document.getElementById("modalText");
+    const modalActions = document.getElementById("modalActions");
+
+    const SAVE_KEY = "pastel_tiny_fishing_save_v1";
+    let W = 0, H = 0, seaTop = 0, maxCanvasDepth = 0;
+
+    const game = {
+      screen: "menu", phase: "idle", gold: 0, worms: 3, fishList: [],
+      dragActive: false, lastDragX: 0, passiveTimer: 0,
+      upgrades: { depth: 0, capacity: 0, passive: 0, reel: 0, drop: 0 },
+      stats: { maxDepth: 260, maxFish: 3, passivePerSec: 0, reelSpeed: 140, dropSpeed: 430 },
+      hook: { x: 0, y: 0, baseY: 0, vx: 0, caught: [] },
+      floatingTexts: []
+    };
+
+    const pastelColors = ["#f8b6c8", "#b9f2d0", "#d5c2ff", "#ffd3b6"];
+    const costDepth=()=>Math.floor(35*Math.pow(1.6,game.upgrades.depth));
+    const costCapacity=()=>Math.floor(45*Math.pow(1.7,game.upgrades.capacity));
+    const costPassive=()=>Math.floor(50*Math.pow(1.75,game.upgrades.passive));
+    const costReel=()=>Math.floor(40*Math.pow(1.65,game.upgrades.reel));
+    const costDrop=()=>Math.floor(40*Math.pow(1.65,game.upgrades.drop));
+    const costWorm=()=>8;
+
+    function saveGame(){ localStorage.setItem(SAVE_KEY, JSON.stringify({ gold: game.gold, worms: game.worms, upgrades: game.upgrades })); }
+    function loadGame(){
+      try{
+        const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+        if(!d) return;
+        if(typeof d.gold==="number") game.gold=d.gold;
+        if(typeof d.worms==="number") game.worms=d.worms;
+        if(d.upgrades){ game.upgrades={...game.upgrades,...d.upgrades}; }
+      }catch(e){}
+    }
+
+    function resetAllProgress() {
+      game.gold = 0;
+      game.worms = 3;
+      game.upgrades = { depth: 0, capacity: 0, passive: 0, reel: 0, drop: 0 };
+      game.phase = "idle";
+      game.passiveTimer = 0;
+      game.floatingTexts = [];
+      localStorage.removeItem(SAVE_KEY);
+      applyStats();
+      resetHook();
+      updateUI();
+    }
+
+    function applyStats(){
+      game.stats.maxDepth = 260 + game.upgrades.depth * 85;
+      game.stats.maxFish = 3 + game.upgrades.capacity;
+      game.stats.passivePerSec = game.upgrades.passive;
+      game.stats.reelSpeed = 140 + game.upgrades.reel * 18;
+      game.stats.dropSpeed = 430 + game.upgrades.drop * 35;
+    }
+
+    function resize(){
+      W=innerWidth; H=innerHeight;
+      const dpr=Math.min(devicePixelRatio||1,2);
+      canvas.width=Math.floor(W*dpr); canvas.height=Math.floor(H*dpr);
+      canvas.style.width=W+"px"; canvas.style.height=H+"px";
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      seaTop=H*0.18; maxCanvasDepth=H-30;
+      resetHook(); ensureFish();
+    }
+
+    function resetHook(){ game.hook.baseY=Math.max(24,seaTop-10); game.hook.x=W*0.5; game.hook.y=game.hook.baseY; game.hook.vx=0; game.hook.caught=[]; }
+    const rand=(a,b)=>Math.random()*(b-a)+a;
+
+    function createFish(){
+      const d=rand(0.05,1), y=seaTop+30+d*(H-seaTop-50), size=10+d*10+rand(-1.5,1.5);
+      return { x:rand(20,W-20), y, size, dir:Math.random()<0.5?-1:1, speed:rand(16,40)*(0.8+(1-d)*0.4), color:pastelColors[(Math.random()*pastelColors.length)|0], value:Math.floor(3+d*18+size*0.35), caught:false, bob:rand(0,Math.PI*2) };
+    }
+
+    function ensureFish(){ const t=Math.max(16,Math.floor(W/24)); while(game.fishList.length<t) game.fishList.push(createFish()); if(game.fishList.length>t) game.fishList.length=t; }
+
+    function drawBackground(){
+      const sky=ctx.createLinearGradient(0,0,0,seaTop); sky.addColorStop(0,"#d8f2ff"); sky.addColorStop(1,"#c2e7ff");
+      ctx.fillStyle=sky; ctx.fillRect(0,0,W,seaTop);
+      const sea=ctx.createLinearGradient(0,seaTop,0,H); sea.addColorStop(0,"#a9ddff"); sea.addColorStop(0.45,"#8fb7f0"); sea.addColorStop(0.75,"#8f9be2"); sea.addColorStop(1,"#6f5ea9");
+      ctx.fillStyle=sea; ctx.fillRect(0,seaTop,W,H-seaTop);
+      ctx.fillStyle="rgba(255,255,255,0.25)"; ctx.fillRect(0,seaTop-2,W,3);
+    }
+
+    function drawFish(f){
+      ctx.save(); ctx.translate(f.x,f.y); if(f.dir<0) ctx.scale(-1,1);
+      ctx.fillStyle=f.color; ctx.beginPath(); ctx.ellipse(0,0,f.size*1.3,f.size*0.75,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-f.size*1.25,0); ctx.lineTo(-f.size*1.75,-f.size*0.55); ctx.lineTo(-f.size*1.75,f.size*0.55); ctx.closePath(); ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,0.65)"; ctx.beginPath(); ctx.arc(f.size*0.5,-f.size*0.08,Math.max(1.5,f.size*0.12),0,Math.PI*2); ctx.fill();
+      ctx.fillStyle="#3a315f"; ctx.beginPath(); ctx.arc(f.size*0.58,-f.size*0.08,Math.max(1,f.size*0.06),0,Math.PI*2); ctx.fill(); ctx.restore();
+    }
+
+    function drawHook(){
+      const h=game.hook;
+      ctx.strokeStyle="rgba(255,255,255,0.95)"; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(W*0.5,0); ctx.lineTo(h.x,h.y-8); ctx.stroke();
+      ctx.strokeStyle="#ece8ff"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(h.x,h.y-8); ctx.lineTo(h.x,h.y+7); ctx.quadraticCurveTo(h.x,h.y+16,h.x+8,h.y+14); ctx.stroke();
+      ctx.strokeStyle="#d66fa1"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(h.x+1,h.y+7); ctx.quadraticCurveTo(h.x+5,h.y+10,h.x+3,h.y+14); ctx.quadraticCurveTo(h.x+1,h.y+17,h.x+5,h.y+19); ctx.stroke();
+    }
+
+    function spawnFloatingGold(amount){ game.floatingTexts.push({ x:W*0.5, y:Math.max(70,seaTop-8), text:`+${amount} Gold`, life:1.1 }); }
+    function updateAndDrawFloatingTexts(dt){
+      for(let i=game.floatingTexts.length-1;i>=0;i--){
+        const t=game.floatingTexts[i]; t.life-=dt; t.y-=30*dt; const a=Math.max(0,t.life/1.1);
+        ctx.save(); ctx.globalAlpha=a; ctx.fillStyle="#f0b63e"; ctx.font="bold 14px Inter, Segoe UI, Arial"; ctx.textAlign="center"; ctx.fillText(t.text,t.x,t.y); ctx.restore();
+        if(t.life<=0) game.floatingTexts.splice(i,1);
+      }
+    }
+
+    function updateFish(dt){ for(const f of game.fishList){ if(f.caught) continue; f.x+=f.dir*f.speed*dt; f.bob+=dt*2; f.y+=Math.sin(f.bob)*0.12; if(f.x<-30)f.x=W+30; if(f.x>W+30)f.x=-30; } }
+    function tryCatch(){
+      if(game.phase!=="reeling"||game.hook.caught.length>=game.stats.maxFish) return;
+      const hx=game.hook.x, hy=game.hook.y+12;
+      for(const f of game.fishList){ if(f.caught) continue; const dx=f.x-hx,dy=f.y-hy,rr=f.size*0.9+8; if(dx*dx+dy*dy<=rr*rr){ f.caught=true; game.hook.caught.push(f); if(game.hook.caught.length>=game.stats.maxFish) break; } }
+    }
+
+    function updateCaughtPos(){ for(let i=0;i<game.hook.caught.length;i++){ const f=game.hook.caught[i],offY=18+i*14; f.x+=(game.hook.x-f.x)*0.16; f.y+=((game.hook.y+offY)-f.y)*0.16; } }
+    function respawnCaught(){ for(let i=0;i<game.fishList.length;i++) if(game.fishList[i].caught) game.fishList[i]=createFish(); }
+
+    function updateHook(dt){
+      const h=game.hook, maxDepthY=Math.min(h.baseY+game.stats.maxDepth,maxCanvasDepth);
+      if(game.phase==="dropping"){ h.y+=game.stats.dropSpeed*dt; if(h.y>=maxDepthY){ h.y=maxDepthY; game.phase="reeling"; } }
+      else if(game.phase==="reeling"){
+        h.x+=h.vx*dt; h.x=Math.max(12,Math.min(W-12,h.x)); h.y-=game.stats.reelSpeed*dt; tryCatch(); updateCaughtPos();
+        if(h.y<=h.baseY){ h.y=h.baseY; let total=0; for(const f of h.caught) total+=f.value; if(total>0) spawnFloatingGold(total); game.gold+=total; saveGame(); h.caught=[]; respawnCaught(); game.phase="idle"; resetHook(); }
+      }
+    }
+
+    function drawDepthGuide(){ const y=Math.min(game.hook.baseY+game.stats.maxDepth,maxCanvasDepth); ctx.strokeStyle="rgba(255,255,255,0.15)"; ctx.setLineDash([5,6]); ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); ctx.setLineDash([]); }
+
+    function setScreen(screen){
+      game.screen=screen;
+      mainMenu.style.display=screen==="menu"?"block":"none";
+      shopPanel.style.display=screen==="shop"?"block":"none";
+      backBtn.style.display=screen==="menu"?"none":"inline-block";
+
+      if(screen==="menu"){ gameWrap.style.background="var(--menu-bg)"; canvas.style.display="none"; }
+      else if(screen==="shop"){ gameWrap.style.background="var(--shop-bg)"; canvas.style.display="none"; }
+      else { gameWrap.style.background="transparent"; canvas.style.display="block"; }
+
+      if(screen!=="game"){ game.phase="idle"; resetHook(); }
+      updateUI();
+    }
+
+    function updateUI(){
+      goldText.textContent=Math.floor(game.gold); wormText.textContent=game.worms;
+      depthInfo.textContent=`Level ${game.upgrades.depth} • Jangkauan ${game.stats.maxDepth}px • Cost ${costDepth()} Gold`;
+      capacityInfo.textContent=`Level ${game.upgrades.capacity} • Max Fish ${game.stats.maxFish} • Cost ${costCapacity()} Gold`;
+      passiveInfo.textContent=`Level ${game.upgrades.passive} • +${game.stats.passivePerSec}/detik • Cost ${costPassive()} Gold`;
+      reelInfo.textContent=`Level ${game.upgrades.reel} • Reel ${game.stats.reelSpeed} • Cost ${costReel()} Gold`;
+      dropInfo.textContent=`Level ${game.upgrades.drop} • Drop ${game.stats.dropSpeed} • Cost ${costDrop()} Gold`;
+      wormInfo.textContent=`Tambah 1 cacing • Cost ${costWorm()} Gold`;
+    }
+
+    function openConfirm(text,onYes){
+      modalOverlay.style.display="block"; modalText.textContent=text; modalActions.innerHTML="";
+      const yes=document.createElement("button"); yes.className="btn"; yes.textContent="Iya"; yes.onclick=()=>{ modalOverlay.style.display="none"; onYes(); };
+      const no=document.createElement("button"); no.className="btn danger"; no.textContent="Tidak"; no.onclick=()=>{ modalOverlay.style.display="none"; };
+      modalActions.appendChild(yes); modalActions.appendChild(no);
+    }
+
+    function openInfo(text){
+      modalOverlay.style.display="block"; modalText.textContent=text; modalActions.innerHTML="";
+      const ok=document.createElement("button"); ok.className="btn"; ok.style.gridColumn="1 / span 2"; ok.textContent="OK"; ok.onclick=()=>{ modalOverlay.style.display="none"; };
+      modalActions.appendChild(ok);
+    }
+
+    function attemptBuy(item){
+      let cost=0,name="";
+      if(item==="depth"){cost=costDepth();name="Upgrade Kedalaman";}
+      if(item==="capacity"){cost=costCapacity();name="Upgrade Kapasitas";}
+      if(item==="passive"){cost=costPassive();name="Pendapatan Pasif";}
+      if(item==="reel"){cost=costReel();name="Upgrade Kecepatan Reel";}
+      if(item==="drop"){cost=costDrop();name="Upgrade Kecepatan Drop";}
+      if(item==="worm"){cost=costWorm();name="Cacing x1";}
+
+      openConfirm(`Beli ${name} seharga ${cost} Gold?`,()=>{
+        if(game.gold<cost){ openInfo("Gold kamu kurang."); return; }
+        game.gold-=cost;
+        if(item==="depth") game.upgrades.depth++;
+        if(item==="capacity") game.upgrades.capacity++;
+        if(item==="passive") game.upgrades.passive++;
+        if(item==="reel") game.upgrades.reel++;
+        if(item==="drop") game.upgrades.drop++;
+        if(item==="worm") game.worms++;
+        applyStats(); saveGame(); updateUI();
+      });
+    }
+
+    function startCast(){
+      if(game.screen!=="game"||game.phase!=="idle") return;
+      if(game.worms<=0){ openInfo("Kamu tidak punya cacing. Beli dulu di shop."); return; }
+      game.worms--; saveGame(); game.phase="dropping"; game.hook.caught=[]; updateUI();
+    }
+
+    function loop(ts){
+      if(!loop.last) loop.last=ts;
+      const dt=Math.min((ts-loop.last)/1000,0.033); loop.last=ts;
+
+      game.passiveTimer+=dt;
+      if(game.passiveTimer>=1){ const n=Math.floor(game.passiveTimer); game.passiveTimer-=n; game.gold+=game.stats.passivePerSec*n; if(game.stats.passivePerSec>0) saveGame(); }
+
+      if(game.screen==="game"){
+        updateFish(dt); updateHook(dt);
+        drawBackground(); drawDepthGuide(); for(const f of game.fishList) drawFish(f); drawHook(); updateAndDrawFloatingTexts(dt);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    function onPointerDown(e){ if(modalOverlay.style.display==="block") return; if(game.screen==="game"&&game.phase==="idle") startCast(); else if(game.screen==="game"&&game.phase==="reeling"){ game.dragActive=true; game.lastDragX=e.clientX; } }
+    function onPointerMove(e){ if(!game.dragActive||game.phase!=="reeling"||game.screen!=="game") return; const dx=e.clientX-game.lastDragX; game.lastDragX=e.clientX; game.hook.vx=dx*8.5; }
+    function onPointerUp(){ game.dragActive=false; game.hook.vx*=0.25; }
+
+    startBtn.onclick=()=>setScreen("game");
+    openShopBtn.onclick=()=>setScreen("shop");
+    backBtn.onclick=()=>setScreen("menu");
+    resetBtn.onclick=()=>openConfirm("Reset akan menghapus semua item, upgrade, gold, dan cacing. Lanjutkan?", ()=>{ resetAllProgress(); openInfo("Data berhasil direset."); });
+
+    document.querySelectorAll(".buy-btn").forEach(btn=>btn.addEventListener("click",()=>attemptBuy(btn.dataset.item)));
+
+    canvas.addEventListener("pointerdown",onPointerDown,{passive:true});
+    canvas.addEventListener("pointermove",onPointerMove,{passive:true});
+    window.addEventListener("pointerup",onPointerUp,{passive:true});
+    window.addEventListener("pointercancel",onPointerUp,{passive:true});
+    window.addEventListener("resize",resize);
+
+    loadGame(); applyStats(); resize(); ensureFish(); updateUI(); setScreen("menu"); requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

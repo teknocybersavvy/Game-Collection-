@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Breakout Stable & Fix Paddle</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #333;
+            margin: 0;
+            color: white;
+            font-family: sans-serif;
+            flex-direction: column;
+            user-select: none;
+        }
+
+        canvas {
+            background-color: #000;
+            border: 2px solid #fff;
+            touch-action: none;
+        }
+
+        .score-board {
+            margin-bottom: 10px;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            width: 400px;
+        }
+
+        #lives-container {
+            color: #FF0000;
+            font-size: 1rem;
+            margin-left: 5px;
+        }
+
+        #start-screen {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        #start-button {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            background-color: #008CBA;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="start-screen">
+        <h1>Game Breakout</h1>
+        <button id="start-button">Ayo Bermain</button>
+    </div>
+
+    <div class="score-board">
+        <span>Skor: <span id="score">0</span></span>
+        <span>Level: <span id="level">1</span> | Nyawa:<span id="lives-container"></span></span>
+    </div>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const levelElement = document.getElementById('level');
+        const livesContainer = document.getElementById('lives-container');
+        const startScreen = document.getElementById('start-screen');
+        const startButton = document.getElementById('start-button');
+
+        let score = 0;
+        let gameRunning = false;
+        const canvasWidth = canvas.width;
+        const canvasHeight = canvas.height;
+        let animationId;
+        
+        let currentLevel = 1;
+        let lives = 3; 
+
+        // --- Pengaturan Dayung (Paddle) ---
+        const paddleWidth = 80;
+        const paddleHeight = 15;
+        let paddleX; 
+        const paddleY = canvasHeight - paddleHeight - 10;
+
+        // --- Pengaturan Bola (Ball) ---
+        const ballRadius = 7;
+        let balls = []; 
+
+        // --- Pengaturan Balok (Bricks) ---
+        let brickRowCount = 3; 
+        let brickColumnCount = 8;
+        const brickWidth = 45;
+        const brickHeight = 15;
+        const brickPadding = 3;
+        const brickOffsetTop = 30;
+        const brickOffsetLeft = 5;
+        let bricks = [];
+        const brickColors = ["#FF7F50", "#FFA07A", "#FF6347", "#E9967A", "#CD5C5C", "#F08080"];
+
+
+        function initializeBricks() {
+            brickRowCount = 3 + (currentLevel - 1);
+            if (brickRowCount > 6) brickRowCount = 6; 
+
+            for (let c = 0; c < brickColumnCount; c++) {
+                bricks[c] = [];
+                for (let r = 0; r < brickRowCount; r++) {
+                    bricks[c][r] = { x: 0, y: 0, status: 1 };
+                }
+            }
+        }
+
+        // --- Event Listeners (Touch & Mouse) ---
+        canvas.addEventListener('touchstart', touchHandler, false);
+        canvas.addEventListener('touchmove', touchHandler, false);
+        canvas.addEventListener('mousemove', mouseMoveHandler, false); 
+        startButton.addEventListener('click', startGame);
+
+        // FIX: Fungsi handler sentuh yang lebih kompatibel
+        function touchHandler(e) {
+            if (!gameRunning) return;
+            // Menggunakan getBoundingClientRect untuk posisi yang lebih akurat di HP
+            const rect = canvas.getBoundingClientRect();
+            // Menggunakan e.touches[0].clientX untuk sentuhan pertama
+            const touchX = e.touches[0].clientX - rect.left; 
+            
+            if (touchX > 0 && touchX < canvasWidth) {
+                paddleX = touchX - paddleWidth / 2;
+                if (paddleX < 0) paddleX = 0;
+                if (paddleX + paddleWidth > canvasWidth) paddleX = canvasWidth - paddleWidth;
+            }
+        }
+
+        // Handler mouse (desktop testing)
+        function mouseMoveHandler(e) {
+            if (!gameRunning) return;
+            const relativeX = e.clientX - canvas.offsetLeft;
+            if (relativeX > 0 && relativeX < canvasWidth) {
+                 paddleX = relativeX - paddleWidth / 2;
+                if (paddleX < 0) paddleX = 0;
+                if (paddleX + paddleWidth > canvasWidth) paddleX = canvasWidth - paddleWidth;
+            }
+        }
+        
+        // --- Fungsi Logika Game ---
+        function updateLivesDisplay() {
+            livesContainer.innerHTML = ''; 
+            for (let i = 0; i < lives; i++) {
+                livesContainer.innerHTML += '♥️ '; 
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            currentLevel = 1;
+            lives = 3;
+            gameRunning = true;
+            
+            levelElement.textContent = currentLevel;
+            scoreElement.textContent = score;
+            updateLivesDisplay(); 
+            initializeBricks();
+
+            resetBallAndPaddle(); 
+            
+            startScreen.style.display = 'none';
+            
+            if (animationId) cancelAnimationFrame(animationId);
+            draw(); 
+        }
+
+        function resetBallAndPaddle() {
+            balls = [];
+            balls.push({
+                x: canvasWidth / 2,
+                y: canvasHeight - 30,
+                dx: 3 * (Math.random() > 0.5 ? 1 : -1),
+                dy: -3
+            });
+            paddleX = (canvasWidth - paddleWidth) / 2;
+        }
+
+
+        function gameOverHandler(message) {
+            gameRunning = false;
+            if (animationId) cancelAnimationFrame(animationId); 
+            alert(message);
+            startScreen.style.display = 'flex'; 
+        }
+
+        function checkLevelWin() {
+            let remainingBricks = 0;
+            for (let c = 0; c < brickColumnCount; c++) {
+                for (let r = 0; r < brickRowCount; r++) {
+                    if (bricks[c][r].status === 1) {
+                        remainingBricks++;
+                    }
+                }
+            }
+
+            if (remainingBricks === 0) {
+                currentLevel++;
+                alert(`Level ${currentLevel - 1} Selesai! Lanjut ke Level ${currentLevel}!`);
+                initializeBricks(); 
+                resetBallAndPaddle();
+                levelElement.textContent = currentLevel;
+            }
+        }
+
+        // --- Fungsi Menggambar ---
+        function drawBall(ball) {
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ballRadius, 0, Math.PI * 2);
+            ctx.fillStyle = "#0095DD";
+            ctx.fill();
+            ctx.closePath();
+        }
+        function drawPaddle() {
+            ctx.beginPath();
+            ctx.rect(paddleX, paddleY, paddleWidth, paddleHeight);
+            ctx.fillStyle = "#0095DD";
+            ctx.fill();
+            ctx.closePath();
+        }
+        function drawBricks() {
+            for (let c = 0; c < brickColumnCount; c++) {
+                for (let r = 0; r < brickRowCount; r++) {
+                    if (bricks[c][r].status === 1) {
+                        const brickX = c * (brickWidth + brickPadding) + brickOffsetLeft;
+                        const brickY = r * (brickHeight + brickPadding) + brickOffsetTop;
+                        bricks[c][r].x = brickX;
+                        bricks[c][r].y = brickY;
+                        ctx.beginPath();
+                        ctx.rect(brickX, brickY, brickWidth, brickHeight);
+                        ctx.fillStyle = brickColors[r % brickColors.length]; 
+                        ctx.fill();
+                        ctx.closePath();
+                    }
+                }
+            }
+        }
+
+        // --- Loop Game Utama (Draw Function) ---
+        function draw() {
+            if (!gameRunning) return;
+
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+            drawBricks();
+            drawPaddle();
+            
+            for (let i = 0; i < balls.length; i++) {
+                let ball = balls[i];
+                drawBall(ball);
+                
+                if (ball.x + ball.dx > canvasWidth - ballRadius || ball.x + ball.dx < ballRadius) {
+                    ball.dx = -ball.dx;
+                }
+                if (ball.y + ball.dy < ballRadius) {
+                    ball.dy = -ball.dy;
+                }
+                
+                if (ball.y + ball.dy > paddleY - ballRadius) {
+                    if (ball.x > paddleX && ball.x < paddleX + paddleWidth) {
+                        ball.dy = -ball.dy; 
+                    } else {
+                        balls.splice(i, 1); 
+                        if (balls.length === 0) {
+                            lives--;
+                            updateLivesDisplay(); 
+                            if (lives > 0) {
+                                resetBallAndPaddle(); 
+                            } else {
+                                gameOverHandler("GAME OVER! Nyawa habis.");
+                                return; 
+                            }
+                        }
+                    }
+                }
+
+                ball.x += ball.dx;
+                ball.y += ball.dy;
+            }
+            
+            for (let i = 0; i < balls.length; i++) {
+                checkBrickCollision(balls[i]);
+            }
+            
+            checkLevelWin(); 
+
+            animationId = requestAnimationFrame(draw);
+        }
+        
+        function checkBrickCollision(ball) {
+            for (let c = 0; c < brickColumnCount; c++) {
+                for (let r = 0; r < brickRowCount; r++) {
+                    const b = bricks[c][r];
+                    if (b.status === 1) {
+                        if (
+                            ball.x > b.x && ball.x < b.x + brickWidth &&
+                            ball.y > b.y && ball.y < b.y + brickHeight
+                        ) {
+                            ball.dy = -ball.dy; 
+                            b.status = 0; 
+                            score += 10;
+                            scoreElement.textContent = score;
+                        }
+                    }
+                }
+            }
+        }
+        
+    </script>
+</body>
+</html>

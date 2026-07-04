@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Balloon Dash - Full Hot Air Balloon</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        body { margin: 0; background: #1a1a2e; color: white; font-family: 'Segoe UI', sans-serif; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #game-container { position: relative; width: 100%; max-width: 450px; height: 100%; overflow: hidden; background: #4facfe; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        
+        .hud-left { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 60; }
+        .stat-box { font-size: 11px; font-weight: bold; background: rgba(0,0,0,0.5); padding: 4px 10px; border-radius: 4px; width: fit-content; border: 1px solid rgba(255,255,255,0.1); }
+        .btn-pause-text { pointer-events: auto; cursor: pointer; color: #fff; font-size: 11px; font-weight: bold; background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); width: fit-content; }
+
+        .hud-right { position: absolute; top: 10px; right: 10px; z-index: 60; pointer-events: none; }
+        #powerup-ui { position: absolute; top: 85px; width: 100%; text-align: center; font-size: 12px; font-weight: bold; z-index: 55; pointer-events: none; }
+
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 20px; }
+        
+        button { padding: 12px 25px; font-size: 15px; border: none; border-radius: 50px; font-weight: bold; cursor: pointer; margin: 6px; width: 190px; }
+        .btn-play { background: #2ecc71; color: white; }
+        .btn-shop { background: #f1c40f; color: #2c3e50; }
+
+        #shop { display: none; z-index: 110; }
+        .shop-box { width: 100%; background: #16213e; border-radius: 15px; padding: 15px; margin: 15px 0; overflow-y: auto; height: 320px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .skin-item { background: #1a1a2e; padding: 10px; border-radius: 10px; border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100px; }
+        .skin-item.selected { border-color: #f1c40f; background: #1f4068; }
+        .preview-canvas { width: 45px; height: 55px; }
+
+        .go-card { background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; width: 85%; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.2); }
+        .go-stat { font-size: 14px; margin: 8px 0; font-weight: bold; display: flex; justify-content: space-between; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="game-hud" class="hud-left" style="display:none">
+        <div class="stat-box">SCORE: <span id="live-score">0</span></div>
+        <div class="stat-box">BEST: <span id="live-best">0</span></div>
+        <div class="btn-pause-text" onclick="togglePause(true)">PAUSE</div>
+    </div>
+    
+    <div class="hud-right">
+        <div id="coin-hud" class="stat-box" style="display:none; color:#f1c40f">🪙 <span id="live-coins">0</span></div>
+    </div>
+
+    <div id="powerup-ui"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-confirm-reset" class="overlay" style="display:none; z-index:200;">
+        <h2 style="color:#e74c3c">HAPUS DATA?</h2>
+        <button class="btn-play" style="background:#e74c3c" onclick="executeReset()">YA, HAPUS</button>
+        <button class="btn-play" style="background:#95a5a6" onclick="showResetConfirm(false)">BATAL</button>
+    </div>
+
+    <div id="ui-pause" class="overlay" style="display:none">
+        <h1>PAUSED</h1>
+        <button class="btn-play" style="background:#3498db" onclick="setControlMode()">KONTROL: <span id="pause-control-text">TOUCH</span></button>
+        <button class="btn-play" onclick="togglePause(false)">LANJUT</button>
+        <button style="background:transparent; color:white; text-decoration:underline;" onclick="location.reload()">MENU</button>
+    </div>
+
+    <div id="ui-start" class="overlay">
+        <h1>BALLOON DASH</h1>
+        <div style="margin-bottom:15px; font-weight:bold; color:#f1c40f">🏆 BEST: <span id="menu-best">0</span> | 🪙 <span id="menu-coins">0</span></div>
+        <button class="btn-play" style="background:#3498db" onclick="setControlMode()">KONTROL: <span id="control-text">TOUCH</span></button>
+        <button class="btn-play" onclick="startGame()">AYO MAIN</button>
+        <button class="btn-shop" onclick="toggleShop(true)">TOKO SKIN</button>
+        <button style="background:#e74c3c; width:130px; font-size:11px;" onclick="showResetConfirm(true)">RESET DATA</button>
+    </div>
+
+    <div id="shop" class="overlay">
+        <div style="width:100%; display:flex; justify-content:space-between; align-items:center;">
+            <h2>TOKO</h2>
+            <div style="color:#f1c40f; font-weight:bold">🪙 <span id="shop-coins-val">0</span></div>
+        </div>
+        <div class="shop-box" id="skin-list"></div>
+        <button class="btn-play" onclick="toggleShop(false)">KEMBALI</button>
+    </div>
+
+    <div id="ui-over" class="overlay" style="display:none">
+        <h1 style="color: #e74c3c; margin-bottom: 5px;">GAME OVER</h1>
+        <div class="go-card">
+            <div class="go-stat" style="color: #4facfe;">SCORE <span id="go-score">0</span></div>
+            <div class="go-stat" style="color: #f1c40f;">BEST <span id="go-best">0</span></div>
+            <div class="go-stat" style="color: #2ecc71;">COINS GAINED <span id="go-coins">0</span></div>
+        </div>
+        <button class="btn-play" onclick="startGame()">MAIN LAGI</button>
+        <button style="background:transparent; color:white; text-decoration:underline;" onclick="location.reload()">MENU UTAMA</button>
+    </div>
+</div>
+
+<script>
+if(!localStorage.getItem('bd_o')) localStorage.setItem('bd_o', JSON.stringify([0]));
+let totalCoins = parseInt(localStorage.getItem('bd_c')) || 0;
+let best = parseInt(localStorage.getItem('bd_b')) || 0;
+let activeSkin = parseInt(localStorage.getItem('bd_s')) || 0;
+let owned = JSON.parse(localStorage.getItem('bd_o')) || [0];
+let controlMode = localStorage.getItem('bd_ctrl') || 'TOUCH';
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const SKINS = [];
+const colors = ['#e74c3c','#3498db','#9b59b6','#f1c40f','#1abc9c','#e67e22','#27ae60','#ff9f43','#54a0ff','#5f27cd','#ff6b6b','#48dbfb','#1dd1a1','#feca57','#ff9ff3','#00d2d3','#00a8ff','#9c88ff','#78e08f','#fa8231'];
+for(let i=0; i<20; i++) {
+    SKINS.push({ id: i, color: colors[i], price: i * 30, type: i<5?0:i<10?1:i<15?2:3 });
+}
+
+let gameActive = false, isPaused = false, score = 0, floatScore = 0, sessionCoins = 0;
+let balloon, obstacles = [], coinsOnMap = [], items = [], gameSpeed = 3.5;
+let magnetTimer = 0, shieldTimer = 0;
+let joystick = { active: false, baseX: 0, baseY: 0, stickX: 0, stickY: 0, r: 40, sr: 20 };
+
+function init() {
+    canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+    joystick.baseX = canvas.width / 2; joystick.baseY = canvas.height - 80;
+    updateMenuUI();
+}
+
+function updateMenuUI() {
+    document.getElementById('menu-best').innerText = best;
+    document.getElementById('live-best').innerText = best;
+    document.getElementById('menu-coins').innerText = totalCoins;
+    document.getElementById('control-text').innerText = controlMode;
+    document.getElementById('pause-control-text').innerText = controlMode;
+}
+
+function setControlMode() {
+    controlMode = (controlMode === 'TOUCH') ? 'JOYSTICK' : 'TOUCH';
+    localStorage.setItem('bd_ctrl', controlMode);
+    updateMenuUI();
+}
+
+function showResetConfirm(show) { document.getElementById('ui-confirm-reset').style.display = show ? 'flex' : 'none'; }
+function executeReset() { localStorage.clear(); location.reload(); }
+function togglePause(p) { isPaused = p; document.getElementById('ui-pause').style.display = p ? 'flex' : 'none'; }
+
+function toggleShop(show) {
+    document.getElementById('shop').style.display = show ? 'flex' : 'none';
+    if(show) { document.getElementById('shop-coins-val').innerText = totalCoins; renderShop(); }
+}
+
+// FUNGSI GAMBAR SKIN (DIPERBAIKI: SEMUA PAKAI TALI & KERANJANG)
+function drawShape(c, x, y, r, color, type) {
+    c.save();
+    c.shadowBlur = 8;
+    c.shadowColor = "rgba(0,0,0,0.3)";
+    
+    // --- GAMBAR TALI & KERANJANG (BERLAKU UNTUK SEMUA) ---
+    c.strokeStyle = "#fff"; 
+    c.lineWidth = 1.2;
+    c.beginPath(); 
+    c.moveTo(x - 6, y + (r * 0.7)); c.lineTo(x - 4, y + r + 10); // Tali Kiri
+    c.moveTo(x + 6, y + (r * 0.7)); c.lineTo(x + 4, y + r + 10); // Tali Kanan
+    c.stroke();
+    
+    c.fillStyle = "#7f8c8d"; // Warna Keranjang (Grey)
+    c.fillRect(x - 6, y + r + 10, 12, 8); // Kotak Keranjang
+    
+    // --- GAMBAR BENTUK UTAMA (BALONNYA) ---
+    if(type === 0) { // BALLOON (Bulat)
+        let grad = c.createRadialGradient(x-r/3, y-r/3, r/4, x, y, r);
+        grad.addColorStop(0, "white"); grad.addColorStop(1, color);
+        c.fillStyle = grad; c.beginPath();
+        c.moveTo(x, y+r); c.bezierCurveTo(x-r, y+r/2, x-r, y-r, x, y-r);
+        c.bezierCurveTo(x+r, y-r, x+r, y+r/2, x, y+r); c.fill();
+    } 
+    else if(type === 1) { // SQUARE (Kotak)
+        c.fillStyle = color;
+        c.fillRect(x - r*0.8, y - r*0.8, r*1.6, r*1.6);
+        c.strokeStyle = "rgba(255,255,255,0.4)"; c.lineWidth = 2;
+        c.strokeRect(x-r*0.6, y-r*0.6, r*1.2, r*1.2);
+        c.beginPath(); c.moveTo(x-r*0.6, y-r*0.6); c.lineTo(x+r*0.6, y+r*0.6);
+        c.moveTo(x+r*0.6, y-r*0.6); c.lineTo(x-r*0.6, y+r*0.6); c.stroke();
+    } 
+    else if(type === 2) { // HEART (Hati)
+        let d = r * 1.1; c.fillStyle = color; c.beginPath();
+        c.moveTo(x, y + d/2);
+        c.bezierCurveTo(x, y, x - d, y, x - d, y - d/2);
+        c.bezierCurveTo(x - d, y - d, x, y - d, x, y - d/2);
+        c.bezierCurveTo(x, y - d, x + d, y - d, x + d, y - d/2);
+        c.bezierCurveTo(x + d, y, x, y, x, y + d/2); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.5)"; c.beginPath();
+        c.arc(x - d/3, y - d/3, 4, 0, Math.PI*2); c.fill();
+    } 
+    else if(type === 3) { // DIAMOND (Berlian)
+        c.fillStyle = color; c.beginPath();
+        c.moveTo(x, y-r); c.lineTo(x+r, y); c.lineTo(x, y+r); c.lineTo(x-r, y); c.fill();
+        c.strokeStyle = "rgba(255,255,255,0.5)"; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(x, y-r); c.lineTo(x, y+r);
+        c.moveTo(x-r, y); c.lineTo(x+r, y); c.stroke();
+    }
+    c.restore();
+}
+
+function renderShop() {
+    const list = document.getElementById('skin-list'); list.innerHTML = '';
+    SKINS.forEach(s => {
+        const isOwned = owned.includes(s.id), isSel = activeSkin === s.id;
+        const div = document.createElement('div');
+        div.className = `skin-item ${isSel?'selected':''}`;
+        div.innerHTML = `<canvas id="pre${s.id}" width="45" height="55" class="preview-canvas"></canvas>
+                         <div style="font-size:9px; color:#f1c40f; margin-top:5px;">${isSel?'PAKAI':(isOwned?'MILIK':s.price+'🪙')}</div>`;
+        div.onclick = () => {
+            if(isOwned) activeSkin = s.id;
+            else if(totalCoins >= s.price) { totalCoins -= s.price; owned.push(s.id); activeSkin = s.id; }
+            localStorage.setItem('bd_c', totalCoins); localStorage.setItem('bd_o', JSON.stringify(owned)); localStorage.setItem('bd_s', activeSkin);
+            renderShop(); updateMenuUI();
+        };
+        list.appendChild(div);
+        setTimeout(() => {
+            const pCtx = document.getElementById(`pre${s.id}`).getContext('2d');
+            drawShape(pCtx, 22, 22, 16, s.color, s.type);
+        }, 50);
+    });
+}
+
+function startGame() {
+    document.querySelectorAll('.overlay').forEach(el => el.style.display = 'none');
+    document.getElementById('game-hud').style.display = 'flex';
+    document.getElementById('coin-hud').style.display = 'block';
+    score = 0; floatScore = 0; sessionCoins = 0; gameSpeed = 3.5; obstacles = []; coinsOnMap = []; items = [];
+    magnetTimer = 0; shieldTimer = 0; isPaused = false;
+    balloon = { x: canvas.width/2, y: canvas.height/2, tx: canvas.width/2, ty: canvas.height/2, r: 18, vx: 0, vy: 0 };
+    updateMenuUI();
+    gameActive = true; requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('touchstart', (e) => {
+    if(!gameActive || isPaused) return;
+    const rect = canvas.getBoundingClientRect();
+    const tx = e.touches[0].clientX - rect.left;
+    const ty = e.touches[0].clientY - rect.top;
+    if(controlMode === 'JOYSTICK') {
+        const dx = tx - joystick.baseX; const dy = ty - joystick.baseY;
+        if(Math.hypot(dx, dy) < joystick.r + 20) joystick.active = true;
+    } else { balloon.tx = tx; balloon.ty = ty; }
+});
+
+canvas.addEventListener('touchmove', (e) => {
+    if(!gameActive || isPaused) return;
+    const rect = canvas.getBoundingClientRect();
+    const tx = e.touches[0].clientX - rect.left;
+    const ty = e.touches[0].clientY - rect.top;
+    if(controlMode === 'TOUCH') { balloon.tx = tx; balloon.ty = ty; }
+    else if(joystick.active) {
+        const dx = tx - joystick.baseX; const dy = ty - joystick.baseY;
+        const angle = Math.atan2(dy, dx); const dist = Math.min(Math.hypot(dx, dy), joystick.r);
+        joystick.stickX = Math.cos(angle) * dist; joystick.stickY = Math.sin(angle) * dist;
+        balloon.vx = (joystick.stickX / joystick.r) * 6; balloon.vy = (joystick.stickY / joystick.r) * 6;
+    }
+    e.preventDefault();
+}, {passive: false});
+
+canvas.addEventListener('touchend', () => { joystick.active = false; joystick.stickX = 0; joystick.stickY = 0; balloon.vx = 0; balloon.vy = 0; });
+
+function loop() {
+    if(!gameActive) return;
+    if(!isPaused) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        floatScore += gameSpeed / 10;
+        score = Math.floor(floatScore);
+
+        if(controlMode === 'TOUCH') { balloon.x += (balloon.tx - balloon.x) * 0.15; balloon.y += (balloon.ty - balloon.y) * 0.15; }
+        else { balloon.x += balloon.vx; balloon.y += balloon.vy; }
+        balloon.x = Math.max(20, Math.min(canvas.width-20, balloon.x));
+        balloon.y = Math.max(20, Math.min(canvas.height-(controlMode==='JOYSTICK'?120:20), balloon.y));
+
+        if(Math.random() < 0.04 + (score*0.00001)) obstacles.push({ x: Math.random()*canvas.width, y: -50, r: 16, rot: 0 });
+        if(Math.random() < 0.015) coinsOnMap.push({ x: Math.random()*canvas.width, y: -50 });
+        if(Math.random() < 0.0004) items.push({ x: Math.random()*canvas.width, y: -50, type: Math.random()<0.5?'magnet':'shield' });
+
+        if(magnetTimer > 0) magnetTimer--; if(shieldTimer > 0) shieldTimer--;
+        document.getElementById('powerup-ui').innerText = (magnetTimer>0?`🧲 ${(magnetTimer/60).toFixed(1)}s `:` `) + (shieldTimer>0?`🛡️ ${(shieldTimer/60).toFixed(1)}s`:` `);
+
+        obstacles.forEach((s, i) => {
+            s.y += gameSpeed; s.rot += 0.05;
+            ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+            ctx.fillStyle = '#2c3e50'; ctx.beginPath();
+            for(let j=0; j<10; j++) { let r = j%2==0 ? s.r : s.r/2; ctx.lineTo(Math.cos((j/10)*Math.PI*2)*r, Math.sin((j/10)*Math.PI*2)*r); }
+            ctx.closePath(); ctx.fill(); ctx.restore();
+            if(Math.hypot(balloon.x-s.x, balloon.y-s.y) < 28 && shieldTimer <= 0) gameOver();
+            if(s.y > canvas.height+50) obstacles.splice(i,1);
+        });
+
+        coinsOnMap.forEach((c, i) => {
+            c.y += gameSpeed;
+            if(magnetTimer > 0) { c.x += (balloon.x - c.x) * 0.22; c.y += (balloon.y - c.y) * 0.22; }
+            ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.arc(c.x, c.y, 9, 0, Math.PI*2); ctx.fill();
+            if(Math.hypot(balloon.x-c.x, balloon.y-c.y) < 25) { coinsOnMap.splice(i, 1); sessionCoins++; totalCoins++; }
+        });
+
+        items.forEach((it, i) => {
+            it.y += gameSpeed; ctx.font = "22px Arial"; ctx.fillText(it.type === 'magnet' ? "🧲" : "🛡️", it.x-11, it.y+8);
+            if(Math.hypot(balloon.x-it.x, balloon.y-it.y) < 25) { if(it.type === 'magnet') magnetTimer = 600; else shieldTimer = 600; items.splice(i, 1); }
+        });
+
+        ctx.save(); if(shieldTimer > 0) ctx.globalAlpha = 0.5;
+        drawShape(ctx, balloon.x, balloon.y, balloon.r, SKINS[activeSkin].color, SKINS[activeSkin].type);
+        ctx.restore();
+
+        if(controlMode === 'JOYSTICK') {
+            ctx.fillStyle = "rgba(255,255,255,0.2)"; ctx.beginPath(); ctx.arc(joystick.baseX, joystick.baseY, joystick.r, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.arc(joystick.baseX + joystick.stickX, joystick.baseY + joystick.stickY, joystick.sr, 0, Math.PI*2); ctx.fill();
+        }
+
+        document.getElementById('live-score').innerText = score;
+        let currentBest = Math.max(best, score);
+        document.getElementById('live-best').innerText = currentBest;
+        document.getElementById('live-coins').innerText = totalCoins;
+        gameSpeed += 0.0008;
+    }
+    requestAnimationFrame(loop);
+}
+
+function gameOver() {
+    gameActive = false; 
+    if(score > best) best = score;
+    localStorage.setItem('bd_c', totalCoins); 
+    localStorage.setItem('bd_b', best);
+    document.getElementById('go-score').innerText = score;
+    document.getElementById('go-best').innerText = best;
+    document.getElementById('go-coins').innerText = sessionCoins;
+    document.getElementById('ui-over').style.display = 'flex';
+}
+
+init();
+</script>
+</body>
+</html>

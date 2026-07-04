@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Parkour Neko: 100 Levels Edition</title>
+    <style>
+    #loading-screen {
+    position: fixed; inset: 0; background: #6c5ce7; /* Warna ungu Neko */
+    display: flex; align-items: center; justify-content: center; z-index: 9999;
+}
+.loading-wrapper { width: 80%; max-width: 400px; text-align: center; }
+.loading-text { color: white; font-weight: bold; letter-spacing: 2px; margin-bottom: 30px; }
+
+.bar-container { 
+#loading-screen {
+    position: fixed; inset: 0; background: #6c5ce7; 
+    display: flex; align-items: center; justify-content: center; z-index: 9999;
+}
+.loading-wrapper { width: 80%; max-width: 400px; text-align: center; }
+.loading-text { 
+    color: white; font-weight: bold; letter-spacing: 3px; 
+    font-size: 22px; margin-bottom: 60px; /* Jarak lebih jauh dari judul */
+}
+
+.bar-container { 
+    width: 100%; height: 10px; background: rgba(0,0,0,0.2); 
+    border-radius: 10px; position: relative; 
+}
+#loading-bar { 
+    width: 0%; height: 100%; background: #ffeb3b; 
+    border-radius: 10px; transition: width 0.1s linear; 
+}
+
+/* Koordinat Maskot Neko di atas bar */
+#neko-loader-canvas {
+    position: absolute; 
+    bottom: 18px; /* Di atas bar sedikit */
+    left: 0%;
+    transform: translateX(-50%);
+    transition: left 0.1s linear;
+}
+#percent-text { color: #ffeb3b; font-weight: bold; margin-top: 15px; }
+
+    width: 100%; height: 12px; background: rgba(0,0,0,0.2); 
+    border-radius: 10px; position: relative; margin-bottom: 10px;
+}
+#loading-bar { 
+    width: 0%; height: 100%; background: #ffeb3b; 
+    border-radius: 10px; transition: width 0.1s linear; 
+}
+
+/* Style si Neko yang lari */
+#neko-runner {
+    position: absolute; bottom: 15px; left: 0%;
+    font-size: 30px; transform: translateX(-50%);
+    transition: left 0.1s linear;
+    animation: neko-run 0.3s infinite alternate; /* Efek lari membal */
+}
+
+@keyframes neko-run {
+    from { transform: translateX(-50%) translateY(0); }
+    to { transform: translateX(-50%) translateY(-5px); }
+}
+
+#percent-text { color: #ffeb3b; font-weight: bold; font-family: monospace; }
+
+        body { margin: 0; overflow: hidden; background: #6c5ce7; font-family: 'Segoe UI', sans-serif; touch-action: none; }
+        canvas { display: block; z-index: 1; }
+
+        #hud {
+            position: absolute; top: 15px; left: 15px; right: 15px;
+            display: flex; justify-content: space-between;
+            color: white; font-weight: bold; text-shadow: 2px 2px black; z-index: 100;
+            pointer-events: none;
+        }
+        .btn-ui { pointer-events: auto; padding: 8px 15px; border-radius: 8px; border: none; color: white; cursor: pointer; font-weight: bold; }
+        
+        .menu-layar {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 500; display: flex;
+            flex-direction: column; align-items: center; color: white;
+        }
+        /* Grid Level diperbaiki agar nyaman scroll sampai 100 */
+        .grid-level {
+            display: grid; grid-template-columns: repeat(4, 1fr);
+            gap: 12px; padding: 20px; overflow-y: auto; width: 90%; max-height: 65vh;
+            margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        .btn-lvl {
+            background: #a29bfe; border: none; border-radius: 12px; color: white; 
+            padding: 12px 5px; display: flex; flex-direction: column; align-items: center; cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn-lvl:active { transform: scale(0.9); background: #6c5ce7; }
+        .best-time-tag { font-size: 8px; margin-top: 4px; color: #ffeaa7; font-weight: normal; }
+        .locked { background: #2d3436; color: #636e72; opacity: 0.5; cursor: default; }
+
+        .result-ui {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 600; display: none;
+            flex-direction: column; align-items: center; justify-content: center; color: white;
+        }
+        .result-card { padding: 30px; border-radius: 30px; text-align: center; width: 85%; border: 5px solid white; }
+        .win-bg { background: rgba(46, 204, 113, 0.95); border-color: #f1c40f; }
+        .fail-bg { background: rgba(192, 57, 43, 0.95); border-color: #ff7675; }
+        .pause-bg { background: rgba(45, 52, 54, 0.95); border-color: #74b9ff; }
+        
+        .btn-group { display: flex; gap: 15px; margin-top: 25px; justify-content: center; }
+        .icon-btn { width: 55px; height: 55px; border-radius: 50%; border: none; font-size: 24px; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+        #buttonController {
+            position: absolute; bottom: 30px; left: 0; width: 100%;
+            display: none; justify-content: center; gap: 25px; padding: 10px; z-index: 400;
+            pointer-events: auto;
+        }
+        .ctrl-btn {
+            width: 80px; height: 80px; background: rgba(255,255,255,0.2);
+            border: 3px solid rgba(255,255,255,0.8); border-radius: 20px; color: white;
+            font-size: 40px; display: flex; align-items: center; justify-content: center;
+            user-select: none; -webkit-user-select: none; touch-action: none;
+        }
+    </style>
+</head>
+<body>
+<div id="loading-screen">
+    <div class="loading-wrapper">
+        <div class="loading-text">FLAPPY NEKO</div>
+        <div class="bar-container">
+            <canvas id="neko-loader-canvas" width="40" height="40"></canvas>
+            <div id="loading-bar"></div>
+        </div>
+        <div id="percent-text">0%</div>
+    </div>
+</div>
+
+
+
+<div id="hud">
+    <div>LVL: <span id="lvlTxt">1</span> <button id="pauseBtn" class="btn-ui" style="background:#3498db" onclick="togglePause()">PAUSE</button></div>
+    <div>⏱️ <span id="timerTxt">00:00.0</span></div>
+</div>
+
+<div id="menuLevel" class="menu-layar">
+    <h1 style="color:#f1c40f; margin-top:50px; margin-bottom:10px;">PARKOUR NEKO</h1>
+    <div style="margin-bottom: 10px; display: flex; align-items: center; gap: 10px;">
+        <select id="controlSelect" onchange="setControlMode(this.value)" style="padding:8px; border-radius:8px; border:none;">
+            <option value="touch">Mode Sentuh</option>
+            <option value="buttons">Mode Panah ⬅️⬆️➡️</option>
+        </select>
+        <button class="btn-ui" style="background:#e74c3c;" onclick="resetData()">RESET</button>
+    </div>
+    <div class="grid-level" id="levelContainer"></div>
+</div>
+
+<div id="buttonController">
+    <div class="ctrl-btn" ontouchstart="neko.vx = -SPEED" ontouchend="neko.vx = 0">⬅️</div>
+    <div class="ctrl-btn" ontouchstart="lompat()">⬆️</div>
+    <div class="ctrl-btn" ontouchstart="neko.vx = SPEED" ontouchend="neko.vx = 0">➡️</div>
+</div>
+
+<div id="resultUI" class="result-ui">
+    <div id="resultCard" class="result-card">
+        <h1 id="resultStatus" style="margin:0;">STATUS</h1>
+        <p id="resultTimeText">Waktu Anda: <br><b id="finalTimeTxt" style="font-size:32px;">00:00.0</b></p>
+        <div id="resultBtnGroup" class="btn-group"></div>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+window.addEventListener('load', () => {
+    const bar = document.getElementById('loading-bar');
+    const nekoCanvas = document.getElementById('neko-loader-canvas');
+    const ctx = nekoCanvas.getContext('2d');
+    const percent = document.getElementById('percent-text');
+    const screen = document.getElementById('loading-screen');
+    
+    // Fungsi menggambar Neko pakai koordinat (mirip fungsi drawNeko asli)
+    function drawNekoLoader(jumpOffset = 0) {
+        ctx.clearRect(0, 0, 40, 40);
+        const x = 2, y = 10 + jumpOffset;
+        const w = 36, h = 28;
+        
+         // 1. UBAH WARNA TELINGA & TUBUH
+    ctx.fillStyle = "Orange"; // Ganti "Oranye" jadi warna lain (misal: "orange", "gray", atau "#3498db")
+    ctx.fillRect(x, y-6, 12, 12); // Telinga kiri
+    ctx.fillRect(x+w-12, y-6, 12, 12); // Telinga kanan
+    ctx.fillRect(x, y, w, h); // Tubuh Utama
+    
+    // 2. UBAH WARNA MATA (BAGIAN LUAR)
+    ctx.fillStyle = "White"; // Biasanya tetap putih, tapi bisa diganti kalau mau kucing zombie hehe
+    ctx.fillRect(x+6, y+8, 8, 8);
+    ctx.fillRect(x+22, y+8, 8, 8);
+    
+    // 3. UBAH WARNA PUPIL (BIJI MATA)
+    ctx.fillStyle = "Blue"; // Bisa diganti jadi merah atau biru biar keren
+    ctx.fillRect(x+9, y+11, 3, 3);
+    ctx.fillRect(x+25, y+11, 3, 3);
+}
+
+    let progress = 0;
+    let jumpFrame = 0;
+
+    const interval = setInterval(() => {
+        progress += Math.random() * 5;
+        if (progress > 100) progress = 100;
+        
+        // Animasi lari (membal naik turun)
+        jumpFrame++;
+        const jumpY = Math.sin(jumpFrame * 0.5) * 3;
+        drawNekoLoader(jumpY);
+
+        bar.style.width = progress + "%";
+        nekoCanvas.style.left = progress + "%";
+        percent.innerText = Math.floor(progress) + "%";
+        
+        if (progress === 100) {
+            clearInterval(interval);
+            setTimeout(() => {
+                screen.style.opacity = "0";
+                setTimeout(() => screen.style.display = "none", 500);
+            }, 600);
+        }
+    }, 80);
+});
+
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let unlockedLevel = parseInt(localStorage.getItem("NEKO_LEVEL_SAVE")) || 1;
+let bestTimes = JSON.parse(localStorage.getItem("NEKO_TIME_SAVE")) || {};
+
+let currentLevel = 1, isPlaying = false, isPaused = false, controlMode = "touch";
+let startTime = 0, timerInterval = null, elapsedBeforePause = 0;
+
+let neko = { x: 60, y: 0, w: 40, h: 40, vx: 0, vy: 0, grounded: false };
+let platforms = [];
+const GRAVITY = 0.65, SPEED = 7.0, JUMP = -15.5;
+
+function formatTime(ms) {
+    if(!ms || ms < 0) return "--:--.-";
+    let m = Math.floor(ms/60000), s = Math.floor((ms%60000)/1000), ms1 = Math.floor((ms%1000)/100);
+    return `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}.${ms1}`;
+}
+
+function renderLevelMenu() {
+    const container = document.getElementById('levelContainer');
+    container.innerHTML = '';
+    // SEKARANG JADI 100 LEVEL!
+    for (let i = 1; i <= 100; i++) {
+        const btn = document.createElement('button');
+        btn.className = (i <= unlockedLevel) ? 'btn-lvl' : 'btn-lvl locked';
+        let timeDisplay = bestTimes[i] ? formatTime(bestTimes[i]) : "--:--.-";
+        btn.innerHTML = `<b>${i}</b><div class="best-time-tag">${timeDisplay}</div>`;
+        if (i <= unlockedLevel) btn.onclick = () => startLevel(i);
+        container.appendChild(btn);
+    }
+}
+
+function setControlMode(val) { controlMode = val; updateControllerVisibility(); }
+function updateControllerVisibility() { document.getElementById('buttonController').style.display = (isPlaying && !isPaused && controlMode === "buttons") ? "flex" : "none"; }
+
+function startLevel(lvl) {
+    if(lvl > 100) return bukaMenu();
+    currentLevel = lvl; isPaused = false; elapsedBeforePause = 0;
+    document.getElementById('menuLevel').style.display = 'none';
+    document.getElementById('resultUI').style.display = 'none';
+    initLevel();
+}
+
+function initLevel() {
+    startTime = Date.now(); elapsedBeforePause = 0;
+    neko.x = 60; neko.y = canvas.height - 300; neko.vx = 0; neko.vy = 0;
+    platforms = [];
+    let lx = 0, ly = canvas.height - 150;
+    platforms.push({x: lx, y: ly, w: 220, h: 200}); 
+    // Tingkat kesulitan bertambah seiring naiknya level
+    let platCount = 10 + Math.floor(currentLevel/2);
+    for(let i=0; i < platCount; i++) {
+        lx += 200 + (Math.random() * 65);
+        ly = Math.max(200, Math.min(canvas.height-150, ly + (Math.random()*180-90)));
+        platforms.push({x: lx, y: ly, w: 120, h: 35});
+    }
+    platforms.push({x: lx + 250, y: ly - 50, w: 100, h: 35, finish: true});
+    document.getElementById('lvlTxt').innerText = currentLevel;
+    isPlaying = true; updateControllerVisibility();
+    if(timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+        if(isPlaying && !isPaused) document.getElementById('timerTxt').innerText = formatTime(Date.now() - startTime + elapsedBeforePause);
+    }, 50);
+}
+
+function lompat() { if(!isPaused && neko.grounded) { neko.vy = JUMP; neko.grounded = false; } }
+
+function togglePause() {
+    if (!isPlaying) return;
+    isPaused = !isPaused;
+    if (isPaused) { elapsedBeforePause += (Date.now() - startTime); showResult("pause"); }
+    else { startTime = Date.now(); document.getElementById('resultUI').style.display = 'none'; updateControllerVisibility(); }
+}
+
+function showResult(type) {
+    const ui = document.getElementById('resultUI'), status = document.getElementById('resultStatus'), btnGroup = document.getElementById('resultBtnGroup');
+    const finalTimeDisplay = document.getElementById('finalTimeTxt'), card = document.getElementById('resultCard');
+    ui.style.display = "flex"; btnGroup.innerHTML = ''; updateControllerVisibility();
+    let currentTimeMs = isPaused ? elapsedBeforePause : (Date.now() - startTime + elapsedBeforePause);
+
+    if (type === "win") {
+        isPlaying = false; clearInterval(timerInterval);
+        status.innerText = "ANDA BERHASIL!"; card.className = "result-card win-bg";
+        finalTimeDisplay.innerText = formatTime(currentTimeMs);
+        if (currentLevel === unlockedLevel && unlockedLevel < 100) { unlockedLevel++; localStorage.setItem("NEKO_LEVEL_SAVE", unlockedLevel); }
+        if (!bestTimes[currentLevel] || currentTimeMs < bestTimes[currentLevel]) {
+            bestTimes[currentLevel] = currentTimeMs; localStorage.setItem("NEKO_TIME_SAVE", JSON.stringify(bestTimes));
+        }
+        addBtn(btnGroup, "⏪", "#2c3e50", () => startLevel(Math.max(1, currentLevel-1)));
+        addBtn(btnGroup, "🔄", "#3498db", () => startLevel(currentLevel));
+        addBtn(btnGroup, "🏠", "#f39c12", () => bukaMenu());
+        if(currentLevel < 100) addBtn(btnGroup, "⏩", "#2ecc71", () => startLevel(currentLevel+1));
+    } else if (type === "fail") {
+        isPlaying = false; clearInterval(timerInterval);
+        status.innerText = "ANDA GAGAL"; card.className = "result-card fail-bg";
+        finalTimeDisplay.innerText = "GAGAL";
+        addBtn(btnGroup, "⏪", "#2c3e50", () => startLevel(Math.max(1, currentLevel-1)));
+        addBtn(btnGroup, "🔄", "#3498db", () => startLevel(currentLevel));
+        addBtn(btnGroup, "🏠", "#f39c12", () => bukaMenu());
+    } else if (type === "pause") {
+        status.innerText = "GAME DI PAUSE"; card.className = "result-card pause-bg";
+        finalTimeDisplay.innerText = formatTime(currentTimeMs);
+        addBtn(btnGroup, "▶️", "#2ecc71", () => togglePause());
+        addBtn(btnGroup, "🔄", "#3498db", () => startLevel(currentLevel));
+        addBtn(btnGroup, "🏠", "#f39c12", () => bukaMenu());
+    }
+}
+
+function addBtn(p, ico, col, act) { const b = document.createElement('button'); b.className = "icon-btn"; b.style.background = col; b.innerText = ico; b.onclick = act; p.appendChild(b); }
+
+function update() {
+    if(!isPlaying || isPaused) return;
+    neko.vy += GRAVITY; neko.x += neko.vx; neko.y += neko.vy; neko.grounded = false;
+    platforms.forEach(p => {
+        if (neko.x < p.x + p.w && neko.x + neko.w > p.x && neko.y < p.y + p.h && neko.y + neko.h > p.y) {
+            if (p.finish) { showResult("win"); return; }
+            if (neko.vy > 0 && neko.y + neko.h - neko.vy <= p.y) { neko.y = p.y - neko.h; neko.vy = 0; neko.grounded = true; }
+        }
+    });
+    if (neko.y > canvas.height) showResult("fail");
+}
+// --- KODE BARU ANTI-NEMBUS ---
+platforms.forEach(p => {
+    // Cek apakah Neko secara horizontal ada di atas platform
+    let diAtasPlatform = neko.x + neko.w * 0.8 > p.x && neko.x + neko.w * 0.2 < p.x + p.w;
+
+    // Cek apakah Neko sedang jatuh (dy > 0)
+    if (neko.dy > 0 && diAtasPlatform) {
+        // Cek tabrakan dengan toleransi ekstra (neko.dy + 5) agar tidak tembus saat jatuh cepat
+        if (neko.y + neko.h >= p.y && neko.y + neko.h <= p.y + p.h + neko.dy + 5) {
+            neko.y = p.y - neko.h; // Paksa kaki Neko di atas lantai
+            neko.dy = 0;           // Berhenti jatuh
+            neko.onGround = true;  // Bisa lompat lagi
+            if(p.finish) winLevel();
+        }
+    }
+});
+
+function drawNeko(x, y) {
+    ctx.fillStyle = "#ff9f43";
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x+10, y-12); ctx.lineTo(x+18, y); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x+neko.w, y); ctx.lineTo(x+neko.w-10, y-12); ctx.lineTo(x+neko.w-18, y); ctx.fill();
+    ctx.fillRect(x, y, neko.w, neko.h);
+    ctx.fillStyle = "white"; ctx.fillRect(x+6, y+10, 10, 10); ctx.fillRect(x+24, y+10, 10, 10);
+    ctx.fillStyle = "black"; ctx.fillRect(x+10, y+14, 4, 4); ctx.fillRect(x+28, y+14, 4, 4);
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if(isPlaying || document.getElementById('resultUI').style.display === 'flex') {
+        ctx.save(); ctx.translate(-neko.x + canvas.width/4, 0);
+        platforms.forEach(p => { ctx.fillStyle = p.finish ? "#f1c40f" : "#2d3436"; ctx.fillRect(p.x, p.y, p.w, p.h); });
+        drawNeko(neko.x, neko.y);
+        ctx.restore(); update();
+    }
+    requestAnimationFrame(draw);
+}
+
+function resetData() { if(confirm("Hapus semua rekor waktu dan level?")) { localStorage.clear(); location.reload(); } }
+
+window.addEventListener('touchstart', (e) => {
+    if(!isPlaying || isPaused || controlMode !== "touch") return;
+    let tx = e.touches[0].clientX, w = window.innerWidth;
+    if (tx < w/3) neko.vx = -SPEED; else if (tx < w*2/3) lompat(); else neko.vx = SPEED;
+});
+window.addEventListener('touchend', () => { if(controlMode === "touch") neko.vx = 0; });
+
+function bukaMenu() { isPlaying = false; isPaused = false; document.getElementById('menuLevel').style.display = 'flex'; document.getElementById('resultUI').style.display = 'none'; updateControllerVisibility(); renderLevelMenu(); }
+
+renderLevelMenu();
+draw();
+</script>
+</body>
+</html>

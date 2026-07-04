@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neko Catch: Pro UI Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #1a1a2e; font-family: 'Segoe UI', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        .layar { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; color: white; background: rgba(0,0,0,0.9); }
+        #menuToko { background: #11111d; display: none; }
+        .tombol { padding: 12px 25px; background: #ff9900; border: none; color: white; border-radius: 50px; font-size: 16px; font-weight: bold; cursor: pointer; margin: 8px; box-shadow: 0 4px #b36b00; width: 200px; }
+        
+        /* HUD BARU: SEMUA DI KIRI ATAS */
+        #hud { 
+            position: absolute; top: 15px; left: 15px; 
+            display: flex; flex-direction: column; gap: 5px;
+            color: white; font-weight: bold; z-index: 50; 
+            pointer-events: none; font-size: 16px; text-shadow: 2px 2px 4px black;
+        }
+        .hud-item { background: rgba(0,0,0,0.4); padding: 4px 12px; border-radius: 10px; width: fit-content; border: 1px solid rgba(255,255,255,0.1); }
+        
+        /* KOIN DI TOKO (KIRI ATAS) */
+        #coinShop { position: absolute; top: 20px; left: 20px; font-size: 18px; font-weight: bold; color: #f1c40f; background: rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 15px; }
+
+        .preview-box { width: 220px; height: 140px; border: 3px solid #444; margin-bottom: 15px; border-radius: 15px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+        #p-neko-body { width: 50px; height: 50px; border-radius: 5px; position: relative; z-index: 5; }
+        .p-ear { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 15px solid; position: absolute; top: -12px; }
+        .p-eye { width: 8px; height: 8px; background: white; position: absolute; top: 12px; border-radius: 2px; }
+        .p-pupil { width: 4px; height: 4px; background: black; position: absolute; top: 2px; left: 2px; }
+        #listContent { width: 85%; max-height: 35vh; overflow-y: auto; background: rgba(255,255,255,0.05); border-radius: 15px; padding: 10px; }
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #333; cursor: pointer; }
+        .item-previewing { border: 2px solid orange; border-radius: 10px; background: rgba(255,165,0,0.1); }
+        .btn-buy { background:#ff9900; border:none; color:white; padding:8px 12px; border-radius:8px; font-weight:bold; font-size: 11px; }
+        .btn-owned { background:#444; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="hud">
+    <div class="hud-item" style="color: #f1c40f;">🏆 <span id="valHS">0</span></div>
+    <div class="hud-item">🐟 <span id="valScore">0</span></div>
+    <div class="hud-item">🪙 <span id="valCoin">0</span></div>
+</div>
+
+<div id="menuUtama" class="layar">
+    <h1 style="color: #ff9900; font-size: 40px; margin: 0;">NEKO CATCH</h1>
+    <button class="tombol" onclick="initAudio(); mulaiGame()">MAIN</button>
+    <button class="tombol" style="background:#3498db; box-shadow:0 4px #2980b9" onclick="bukaToko()">TOKO</button>
+    <div style="margin-top: 15px; background: rgba(0,0,0,0.5); padding: 10px; border-radius: 15px; width: 180px;">
+    <p style="font-size: 12px; margin: 0 0 5px 0;">🔊 VOLUME: <span id="volVal">50</span>%</p>
+    <input type="range" min="0" max="100" value="50" style="width: 100%; accent-color: #ff9900;" oninput="updateVol(this.value)">
+</div>
+
+</div>
+
+<div id="menuToko" class="layar">
+    <div id="coinShop">🪙 <span id="valCoinShop">0</span></div>
+    
+    <h3 style="margin:0 0 10px 0;">PREVIEW TOKO</h3>
+    <div class="preview-box" id="p-box">
+        <canvas id="p-bg-canvas" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:1;"></canvas>
+        <div id="p-neko-body">
+            <div class="p-ear" style="left:0;" id="p-ear-l"></div>
+            <div class="p-ear" style="right:0;" id="p-ear-r"></div>
+            <div class="p-eye" style="left:8px;"><div class="p-pupil"></div></div>
+            <div class="p-eye" style="right:8px;"><div class="p-pupil"></div></div>
+        </div>
+    </div>
+    
+    <div style="margin-bottom:10px;">
+        <button onclick="switchTab('skin')" id="tabS" style="color:orange; background:none; border:none; font-weight:bold; font-size:18px;">SKIN</button> | 
+        <button onclick="switchTab('map')" id="tabM" style="color:white; background:none; border:none; font-weight:bold; font-size:18px;">TEMA</button>
+    </div>
+    <div id="listContent"></div>
+    <button class="tombol" style="background:#e74c3c; width:120px; margin-top:10px;" onclick="tutupToko()">KEMBALI</button>
+</div>
+
+<div id="menuKalah" class="layar hidden">
+    <h1 style="color: #ff4d4d;">GAME OVER</h1>
+    <p>Skor: <span id="finalScore">0</span></p>
+    <button class="tombol" onclick="mulaiGame()">COBA LAGI</button>
+    <button class="tombol" style="background:#555;" onclick="location.reload()">MENU</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const pBgCanvas = document.getElementById('p-bg-canvas');
+const pBgCtx = pBgCanvas.getContext('2d');
+
+function resize() { 
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight; 
+    pBgCanvas.width = 220; pBgCanvas.height = 140;
+}
+window.onresize = resize; resize();
+
+const SAVE_KEY = "NEKO_CATCH_V6";
+let data = JSON.parse(localStorage.getItem(SAVE_KEY)) || { 
+    hs: 0, coin: 0, 
+    skins: ['orange'], maps: ['night'],
+    p_skin: 'orange', p_map: 'night',
+    vol: 0.1// Tambahkan volume di sini
+};
+let globalVol = data.vol; // Tambahkan variabel ini
+
+
+let viewingSkin = data.p_skin;
+let viewingMap = data.p_map;
+
+const shopSkins = {
+    orange: { n: "Oranye", c: "#FF9800", p: 0 },
+    pink: { n: "Pinky", c: "#ff9ff3", p: 20 },
+    mint: { n: "Minty", c: "#55efc4", p: 50 },
+    sky: { n: "Langit", c: "#74b9ff", p: 80 },
+    black: { n: "Ninja", c: "#2d3436", p: 120 },
+    red: { n: "Bara", c: "#d63031", p: 150 },
+    gold: { n: "Sultan", c: "#f1c40f", p: 200 },
+    rainbow: { n: "Rainbow", c: "rainbow", p: 350 }
+};
+
+const shopMaps = {
+    night: { n: "Malam", c: "#1a1a2e", p: 0, type: 'stars' },
+    sunset: { n: "Sore", c: "#e67e22", p: 40, type: 'clouds' },
+    forest: { n: "Hutan", c: "#27ae60", p: 100, type: 'trees' },
+    galaxy: { n: "Galaxy", c: "#2c3e50", p: 200, type: 'nebula' }
+};
+
+function save() { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); }
+
+let isPlay = false, score = 0, items = [], frame = 0, speedMult = 1, currentTab = 'skin';
+const neko = { x: 0, y: 0, w: 60, h: 60, targetX: 0 };
+
+function drawDecor(c, m, w, h) {
+    c.fillStyle = m.c;
+    c.fillRect(0,0,w,h);
+    if(m.type === 'stars') {
+        c.fillStyle = "white";
+        for(let i=0; i<20; i++) c.fillRect((i*47)%w, (i*123)%h, 2, 2);
+        c.fillStyle = "yellow"; c.beginPath(); c.arc(w-40, 40, 15, 0, 7); c.fill();
+    } else if(m.type === 'clouds') {
+        c.fillStyle = "rgba(255,255,255,0.3)";
+        for(let i=0; i<3; i++) {
+            let x = (i*100 + frame/2)%w;
+            c.beginPath(); c.arc(x, 50+(i*20), 20, 0, 7); c.arc(x+20, 50+(i*20), 25, 0, 7); c.fill();
+        }
+    } else if(m.type === 'trees') {
+        c.fillStyle = "#1e8449";
+        for(let i=0; i<5; i++) {
+            let x = (i*80);
+            c.beginPath(); c.moveTo(x, h); c.lineTo(x+30, h-60); c.lineTo(x+60, h); c.fill();
+        }
+    } else if(m.type === 'nebula') {
+        for(let i=0; i<15; i++) {
+            c.fillStyle = `rgba(155, 89, 182, ${Math.random()*0.5})`;
+            c.beginPath(); c.arc(Math.random()*w, Math.random()*h, 30, 0, 7); c.fill();
+            c.fillStyle = "white"; c.fillRect(Math.random()*w, Math.random()*h, 1, 1);
+        }
+    }
+}
+
+const moveEvent = (e) => { if(isPlay) neko.targetX = e.touches ? e.touches[0].clientX : e.clientX; };
+window.addEventListener('touchmove', moveEvent);
+window.addEventListener('mousemove', moveEvent);
+
+function mulaiGame() {
+    neko.x = canvas.width/2; neko.targetX = neko.x; neko.y = canvas.height-100;
+    document.querySelectorAll('.layar').forEach(l => l.classList.add('hidden'));
+    score = 0; items = []; frame = 0; speedMult = 1; isPlay = true; updateHUD();
+}
+
+function updateHUD() {
+    document.getElementById('valScore').innerText = score;
+    document.getElementById('valHS').innerText = data.hs;
+    document.getElementById('valCoin').innerText = data.coin;
+    document.getElementById('valCoinShop').innerText = data.coin;
+}
+
+function bukaToko() { 
+    viewingSkin = data.p_skin; viewingMap = data.p_map;
+    document.getElementById('menuUtama').classList.add('hidden'); 
+    document.getElementById('menuToko').style.display = 'flex'; 
+    renderShop(); 
+    updateHUD();
+}
+
+function tutupToko() { document.getElementById('menuToko').style.display = 'none'; document.getElementById('menuUtama').classList.remove('hidden'); }
+function switchTab(t) { currentTab = t; renderShop(); }
+
+function renderShop() {
+    const list = document.getElementById('listContent');
+    list.innerHTML = '';
+    const itemsRef = currentTab === 'skin' ? shopSkins : shopMaps;
+    
+    drawDecor(pBgCtx, shopMaps[viewingMap], 220, 140);
+    const body = document.getElementById('p-neko-body');
+    const color = shopSkins[viewingSkin].c === 'rainbow' ? 'linear-gradient(to right, red,orange,yellow,green,blue,indigo,violet)' : shopSkins[viewingSkin].c;
+    body.style.background = color;
+    document.getElementById('p-ear-l').style.borderBottomColor = shopSkins[viewingSkin].c === 'rainbow' ? 'red' : shopSkins[viewingSkin].c;
+    document.getElementById('p-ear-r').style.borderBottomColor = shopSkins[viewingSkin].c === 'rainbow' ? 'violet' : shopSkins[viewingSkin].c;
+
+    for(let id in itemsRef) {
+        let isViewing = (currentTab === 'skin' ? viewingSkin === id : viewingMap === id);
+        let owned = currentTab === 'skin' ? data.skins.includes(id) : data.maps.includes(id);
+        let active = currentTab === 'skin' ? data.p_skin === id : data.p_map === id;
+        list.innerHTML += `
+            <div class="item-row ${isViewing ? 'item-previewing' : ''}" onclick="previewItem('${id}')">
+                <span>${itemsRef[id].n} ${active ? '✅' : ''}</span>
+                <button class="btn-buy ${owned ? 'btn-owned' : ''}" onclick="handleButton(event, '${id}')">
+                    ${owned ? (active ? 'PAKAI' : 'PILIH') : '🪙 '+itemsRef[id].p}
+                </button>
+            </div>`;
+    }
+}
+
+function previewItem(id) { if(currentTab === 'skin') viewingSkin = id; else viewingMap = id; renderShop(); }
+function handleButton(e, id) {
+    e.stopPropagation();
+    const ownedRef = currentTab === 'skin' ? data.skins : data.maps;
+    const itemsRef = currentTab === 'skin' ? shopSkins : shopMaps;
+    if(ownedRef.includes(id)) { if(currentTab === 'skin') data.p_skin = id; else data.p_map = id; }
+    else if(data.coin >= itemsRef[id].p) { data.coin -= itemsRef[id].p; ownedRef.push(id); if(currentTab === 'skin') data.p_skin = id; else data.p_map = id; }
+    save(); renderShop(); updateHUD();
+}
+
+function draw() {
+    drawDecor(ctx, shopMaps[data.p_map], canvas.width, canvas.height);
+    if(isPlay) {
+        neko.x += (neko.targetX - neko.x) * 0.15;
+        if(frame++ % Math.max(15, Math.floor(40/speedMult)) === 0) {
+            const types = ['fish', 'fish', 'coin', 'bomb'];
+            items.push({ x: Math.random()*(canvas.width-40)+20, y:-50, type: types[Math.floor(Math.random()*4)], speed:(Math.random()*2+3)*speedMult });
+        }
+        items.forEach((it, index) => {
+            it.y += it.speed;
+            ctx.font = "35px Arial";
+            ctx.fillText(it.type === 'fish' ? "🐟" : it.type === 'coin' ? "🪙" : "💣", it.x-15, it.y);
+            if(it.y > neko.y - 20 && it.y < neko.y + 40 && Math.abs(it.x - neko.x) < 40) {
+                if(it.type === 'fish') { score++; speedMult += 0.01; if(score > data.hs) data.hs = score; }
+                else if(it.type === 'coin') data.coin++; else gameOver();
+                items.splice(index, 1); save(); updateHUD();
+            }
+            if(it.y > canvas.height) items.splice(index, 1);
+        });
+    }
+    if(shopSkins[data.p_skin].c === 'rainbow') ctx.fillStyle = `hsl(${frame%360}, 70%, 50%)`;
+    else ctx.fillStyle = shopSkins[data.p_skin].c;
+    ctx.fillRect(neko.x - neko.w/2, neko.y, neko.w, neko.h);
+    ctx.beginPath();
+    ctx.moveTo(neko.x-30, neko.y); ctx.lineTo(neko.x-30, neko.y-15); ctx.lineTo(neko.x-10, neko.y);
+    ctx.moveTo(neko.x+30, neko.y); ctx.lineTo(neko.x+30, neko.y-15); ctx.lineTo(neko.x+10, neko.y);
+    ctx.fill();
+    ctx.fillStyle = 'white'; ctx.fillRect(neko.x-18, neko.y+15, 10, 10); ctx.fillRect(neko.x+8, neko.y+15, 10, 10);
+    ctx.fillStyle = 'black'; ctx.fillRect(neko.x-14, neko.y+19, 4, 4); ctx.fillRect(neko.x+12, neko.y+19, 4, 4);
+    requestAnimationFrame(draw);
+}
+
+function gameOver() { isPlay = false; playGameOverSound(); document.getElementById('finalScore').innerText = score; document.getElementById('menuKalah').classList.remove('hidden'); }
+let audioCtx;
+function initAudio() { if(!audioCtx) { audioCtx = new AudioContext(); playBGM(); } }
+function playBGM() {
+    const scale = [261, 293, 329, 392, 440]; let step = 0;
+    setInterval(() => { if(!isPlay) return;
+        
+        if(step % 1 === 0) {
+            // Suara Utama (Nada Acak)
+            createTone(scale[Math.floor(Math.random()*5)], "triangle", 0.1, 0.5);
+            
+            // TUMPUKAN 1: Tambahkan nada yang sama tapi lebih tinggi (+ satu oktav)
+            // Ini bikin suara lebih "bright" dan bertekstur
+            createTone(scale[Math.floor(Math.random()*5)] * 2, "sine", 0.2, 0.4);
+        }
+
+        if(step % 4 === 0) {
+            // Suara Bass
+            createTone(130, "square", 0.1, 0.2);
+            
+            // TUMPUKAN 2: Tambahkan efek sub-bass biar lebih mantap
+            createTone(65, "sine", 0.2, 0.4);
+        }
+        
+        step++;
+    }, 140);
+}
+
+function playGameOverSound() { [440, 330, 220].forEach((f, i) => { setTimeout(() => createTone(f, "sawtooth", 0.5, 0.3), i * 150); }); }
+// Ganti fungsi createTone lama dengan ini
+function createTone(f, t, v, d) {
+    if(!audioCtx || globalVol <= 0) return; // Jika volume 0, jangan bunyi
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = t; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+    
+    // Volume dikalikan dengan settingan globalVol
+    g.gain.setValueAtTime(v * globalVol, audioCtx.currentTime); 
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + d);
+    
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + d);
+}
+
+// Tambahkan fungsi baru ini untuk merespon slider
+function updateVol(v) {
+    globalVol = v / 100;
+    data.vol = globalVol;
+    document.getElementById('volVal').innerText = v;
+    save(); // Simpan settingan secara otomatis
+}
+
+updateHUD(); draw();
+</script>
+</body>
+</html>

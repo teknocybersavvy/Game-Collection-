@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Grid Escape</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #0d0e12;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: #ffffff;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 15px;
+        }
+        /* UI Screens */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(13, 14, 18, 0.98);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+        .hidden {
+            display: none !important;
+        }
+        h1.title {
+            font-size: 36px;
+            color: #00ffcc;
+            letter-spacing: 3px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 15px rgba(0, 255, 204, 0.4);
+            text-align: center;
+            font-weight: 900;
+        }
+        .status-text {
+            font-size: 26px;
+            margin-bottom: 25px;
+            font-weight: bold;
+            text-align: center;
+            letter-spacing: 1px;
+        }
+        .btn {
+            background: linear-gradient(135deg, #00ffcc, #0099ff);
+            color: #0d0e12;
+            border: none;
+            padding: 14px 35px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0, 255, 204, 0.3);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 5px rgba(0, 255, 204, 0.2);
+        }
+        /* HUD Atas */
+        #hud-bar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            font-weight: bold;
+            font-size: 18px;
+            letter-spacing: 1px;
+        }
+        .game-title-small {
+            color: #00ffcc;
+        }
+        #alert-text {
+            color: #ffcc00;
+            font-size: 14px;
+            visibility: hidden;
+            animation: blink 0.5s infinite alternate;
+        }
+        @keyframes blink {
+            from { opacity: 1; }
+            to { opacity: 0.3; }
+        }
+        /* Canvas Game */
+        canvas {
+            background-color: #15171e;
+            border: 2px solid #2a2e3d;
+            border-radius: 12px;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        /* Tombol Kontrol Virtual HP */
+        #control-panel {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(2, 65px);
+            gap: 12px;
+            width: 100%;
+            max-width: 280px;
+        }
+        .direction-btn {
+            background-color: #1f2330;
+            border: 1px solid #343a4e;
+            border-radius: 16px;
+            color: #ffffff;
+            font-size: 24px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .direction-btn:active {
+            background-color: #2d3346;
+            border-color: #00ffcc;
+            color: #00ffcc;
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="hud-bar">
+            <span class="game-title-small">Grid Escape</span>
+            <span id="level-tag">LEVEL: 1</span>
+        </div>
+        <div id="alert-text">⚠️ ZONA WASPADA! AWAS MUSUH!</div>
+
+        <canvas id="canvasGame" width="400" height="400"></canvas>
+
+        <div id="screen-menu" class="screen">
+            <h1 class="title">GRID ESCAPE</h1>
+            <button class="btn" onclick="actionStartGame()">START GAME</button>
+        </div>
+
+        <div id="screen-win" class="screen hidden">
+            <div class="status-text" style="color: #00ffcc; text-shadow: 0 0 10px rgba(0,255,204,0.3);">LEVEL BERHASIL!</div>
+            <button class="btn" onclick="actionNextLevel()">NEXT LEVEL</button>
+        </div>
+
+        <div id="screen-gameover" class="screen hidden">
+            <div class="status-text" style="color: #ff4d4d; text-shadow: 0 0 10px rgba(255,77,77,0.3);">TERTANGKAP!</div>
+            <button class="btn" style="background: linear-gradient(135deg, #ff4d4d, #cc0000); box-shadow: 0 5px 15px rgba(255, 47, 47, 0.3);" onclick="actionRestartGame()">MAIN LAGI</button>
+        </div>
+
+        <div id="control-panel">
+            <div class="direction-btn" id="btn-up">▲</div>
+            <div class="direction-btn" id="btn-left">◀</div>
+            <div class="direction-btn" id="btn-down">▼</div>
+            <div class="direction-btn" id="btn-right">▶</div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById("canvasGame");
+    const ctx = canvas.getContext("2d");
+
+    // Aturan Grid
+    const GRID_SIZE = 10;
+    const TILE_SIZE = canvas.width / GRID_SIZE;
+
+    // State Sistem Game
+    let currentLevel = 1;
+    let currentGameState = "MENU"; // MENU, PLAYING, WIN, GAMEOVER
+    let player = { x: 0, y: 9 };   // Spawn pojok kiri bawah
+    let exitPoint = { x: 9, y: 0 }; // Exit pojok kanan atas
+    let enemyList = [];
+    let isInsideWarningZone = false;
+
+    // Arah pergerakan konstan
+    const MOVES = [
+        { x: 0, y: -1 }, // Atas
+        { x: 0, y: 1 },  // Bawah
+        { x: -1, y: 0 }, // Kiri
+        { x: 1, y: 0 }   // Kanan
+    ];
+
+    // Registrasi Event Kontrol HP (Touch)
+    bindControl("btn-up", () => processPlayerTurn(0, -1));
+    bindControl("btn-down", () => processPlayerTurn(0, 1));
+    bindControl("btn-left", () => processPlayerTurn(-1, 0));
+    bindControl("btn-right", () => processPlayerTurn(1, 0));
+
+    // Fallback Kontrol Keyboard PC
+    window.addEventListener("keydown", (e) => {
+        if (currentGameState !== "PLAYING") return;
+        if (e.key === "ArrowUp" || e.key.toLowerCase() === "w") processPlayerTurn(0, -1);
+        if (e.key === "ArrowDown" || e.key.toLowerCase() === "s") processPlayerTurn(0, 1);
+        if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") processPlayerTurn(-1, 0);
+        if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") processPlayerTurn(1, 0);
+    });
+
+    function bindControl(id, callback) {
+        const element = document.getElementById(id);
+        element.addEventListener("touchstart", (e) => {
+            e.preventDefault();
+            if (currentGameState === "PLAYING") callback();
+        }, { passive: false });
+        // Handler klik agar bisa dimainkan di emulator PC/mouse klik
+        element.addEventListener("click", () => {
+            if (currentGameState === "PLAYING") callback();
+        });
+    }
+
+    // Fungsi State Alur Game
+    function actionStartGame() {
+        currentLevel = 1;
+        generateLevelStructure();
+        changeStateScreen("playing");
+    }
+
+    function actionNextLevel() {
+        currentLevel++;
+        generateLevelStructure();
+        changeStateScreen("playing");
+    }
+
+    function actionRestartGame() {
+        currentLevel = 1;
+        generateLevelStructure();
+        changeStateScreen("playing");
+    }
+
+    function changeStateScreen(targetState) {
+        document.getElementById("screen-menu").classList.add("hidden");
+        document.getElementById("screen-win").classList.add("hidden");
+        document.getElementById("screen-gameover").classList.add("hidden");
+        
+        currentGameState = targetState.toUpperCase();
+
+        if (targetState === "playing") {
+            document.getElementById("level-tag").innerText = "LEVEL: " + currentLevel;
+        } else {
+            document.getElementById("screen-" + targetState).classList.remove("hidden");
+        }
+        renderFrame();
+    }
+
+    // Inisialisasi Level & Spawning Enemy
+    function generateLevelStructure() {
+        player.x = 0;
+        player.y = 9;
+        isInsideWarningZone = false;
+        document.getElementById("alert-text").style.visibility = "hidden";
+
+        // Level 1 dimulai dari 3 musuh, bertambah 1 tiap naik level
+        let totalEnemies = 2 + currentLevel; 
+        enemyList = [];
+
+        for (let i = 0; i < totalEnemies; i++) {
+            let rx, ry;
+            let isValid = false;
+
+            while (!isValid) {
+                // Spawn acak eksklusif hanya di koordinat indeks 3 sampai 7 sesuai request
+                rx = Math.floor(Math.random() * 5) + 3;
+                ry = Math.floor(Math.random() * 5) + 3;
+
+                // Validasi agar musuh tidak menumpuk di titik koordinat yang sama
+                if (!enemyList.some(e => e.x === rx && e.y === ry)) {
+                    isValid = true;
+                }
+            }
+
+            enemyList.push({ x: rx, y: ry });
+        }
+        renderFrame();
+    }
+
+    // Logika Inti Turn-Based
+    function processPlayerTurn(dx, dy) {
+        let targetX = player.x + dx;
+        let targetY = player.y + dy;
+
+        // Validasi batasan dinding Grid 10x10
+        if (targetX >= 0 && targetX < GRID_SIZE && targetY >= 0 && targetY < GRID_SIZE) {
+            player.x = targetX;
+            player.y = targetY;
+
+            // 1. Deteksi Instan Kalah (Jarak 1 Blok sebelum musuh bergerak)
+            if (evaluateLossCondition()) {
+                changeStateScreen("gameover");
+                return;
+            }
+
+            // 2. Giliran Pergerakan AI Musuh
+            processEnemyAI();
+
+            // 3. Deteksi Instan Kalah (Jarak 1 Blok sesudah musuh bergerak)
+            if (evaluateLossCondition()) {
+                changeStateScreen("gameover");
+                return;
+            }
+
+            // 4. Deteksi Radar Zona Waspada Kuning (Jarak Tepat 2 Blok)
+            if (evaluateWarningCondition()) {
+                isInsideWarningZone = true;
+                document.getElementById("alert-text").style.visibility = "visible";
+                triggerBlinkEffect();
+            } else {
+                isInsideWarningZone = false;
+                document.getElementById("alert-text").style.visibility = "hidden";
+            }
+
+            // 5. Cek Kondisi Menang (Menginjak Kotak Hijau)
+            if (player.x === exitPoint.x && player.y === exitPoint.y) {
+                changeStateScreen("win");
+                return;
+            }
+
+            renderFrame();
+        }
+    }
+
+    // Pergerakan AI Musuh dengan Persentase Mengejar (40% Chase / 60% Patroli)
+    function processEnemyAI() {
+        enemyList.forEach(enemy => {
+            let diceRoll = Math.random();
+
+            if (diceRoll < 0.40) {
+                // 40% Peluang: Pathfinding mengejar koordinat X/Y Pemain
+                let moveX = 0;
+                let moveY = 0;
+
+                // Tentukan prioritas sumbu mana yang ingin didekati terlebih dahulu
+                if (Math.abs(player.x - enemy.x) > Math.abs(player.y - enemy.y)) {
+                    moveX = player.x > enemy.x ? 1 : -1;
+                } else {
+                    moveY = player.y > enemy.y ? 1 : -1;
+                }
+
+                let nextX = enemy.x + moveX;
+                let nextY = enemy.y + moveY;
+
+                // Cegah musuh keluar dari area grid ataupun melangkah ke kotak finish hijau
+                if (nextX >= 0 && nextX < GRID_SIZE && nextY >= 0 && nextY < GRID_SIZE && !(nextX === exitPoint.x && nextY === exitPoint.y)) {
+                    enemy.x = nextX;
+                    enemy.y = nextY;
+                }
+            } else {
+                // 60% Peluang: Patroli acak biasa (Mencari 1 dari 4 arah valid)
+                let validPatrolMoves = [];
+                MOVES.forEach(m => {
+                    let nx = enemy.x + m.x;
+                    let ny = enemy.y + m.y;
+                    if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE && !(nx === exitPoint.x && ny === exitPoint.y)) {
+                        validPatrolMoves.push(m);
+                    }
+                });
+
+                if (validPatrolMoves.length > 0) {
+                    let chosenMove = validPatrolMoves[Math.floor(Math.random() * validPatrolMoves.length)];
+                    enemy.x += chosenMove.x;
+                    enemy.y += chosenMove.y;
+                }
+            }
+        });
+    }
+
+    // Evaluasi Jarak Kalah (Radius Tepat 1 Blok di 4 Sisi)
+    function evaluateLossCondition() {
+        for (let enemy of enemyList) {
+            let diffX = Math.abs(player.x - enemy.x);
+            let diffY = Math.abs(player.y - enemy.y);
+            
+            // Jarak 1 kotak lurus (Atas, Bawah, Kiri, Kanan) atau bertumpuk langsung
+            if ((diffX === 1 && diffY === 0) || (diffX === 0 && diffY === 1) || (diffX === 0 && diffY === 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Evaluasi Radar Zona Waspada (Radius Tepat 2 Blok di 4 Sisi)
+    function evaluateWarningCondition() {
+        for (let enemy of enemyList) {
+            let diffX = Math.abs(player.x - enemy.x);
+            let diffY = Math.abs(player.y - enemy.y);
+
+            // Jarak tepat 2 kotak secara tegak lurus (4 arah radar)
+            if ((diffX === 2 && diffY === 0) || (diffX === 0 && diffY === 2)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Efek Berkedip Kuning Ringan di Layar saat Zona Waspada dipicu
+    function triggerBlinkEffect() {
+        canvas.style.borderColor = "#ffcc00";
+        setTimeout(() => { canvas.style.borderColor = "#2a2e3d"; }, 150);
+    }
+
+    // Rendering Grafis Canvas murni bentuk geometri kotak
+    function renderFrame() {
+        // Hapus & Bersihkan Canvas dasar
+        ctx.fillStyle = "#15171e";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Gambar Garis Pembatas Kotak Grid (10x10)
+        ctx.strokeStyle = "#222633";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= GRID_SIZE; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * TILE_SIZE, 0);
+            ctx.lineTo(i * TILE_SIZE, canvas.height);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, i * TILE_SIZE);
+            ctx.lineTo(canvas.width, i * TILE_SIZE);
+            ctx.stroke();
+        }
+
+        // Gambar Radar Zona Waspada Kuning Transparan Tipis (Sejauh Tepat 2 Blok dari Tiap Musuh)
+        enemyList.forEach(enemy => {
+            ctx.fillStyle = "rgba(255, 204, 0, 0.12)";
+            
+            // 4 Arah Radar (Atas, Bawah, Kiri, Kanan) sejauh 2 blok
+            const radarOffsets = [
+                {x: 0, y: -1}, {x: 0, y: -2}, // Atas
+                {x: 0, y: 1},  {x: 0, y: 2},  // Bawah
+                {x: -1, y: 0}, {x: -2, y: 0}, // Kiri
+                {x: 1, y: 0},  {x: 2, y: 0}   // Kanan
+            ];
+
+            radarOffsets.forEach(offset => {
+                let targetRadarX = enemy.x + offset.x;
+                let targetRadarY = enemy.y + offset.y;
+
+                if (targetRadarX >= 0 && targetRadarX < GRID_SIZE && targetRadarY >= 0 && targetRadarY < GRID_SIZE) {
+                    ctx.fillRect(targetRadarX * TILE_SIZE + 1, targetRadarY * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+                }
+            });
+        });
+
+        // Gambar Jalan Keluar / Finish (Kotak Hijau)
+        ctx.fillStyle = "#00ff66";
+        ctx.fillRect(exitPoint.x * TILE_SIZE + 3, exitPoint.y * TILE_SIZE + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+        ctx.fillStyle = "#0a2612";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("EXIT", exitPoint.x * TILE_SIZE + TILE_SIZE / 2, exitPoint.y * TILE_SIZE + TILE_SIZE / 2);
+
+        // Gambar Semua Musuh (Kotak Merah Berpola Inti)
+        enemyList.forEach(enemy => {
+            ctx.fillStyle = "#ff4d4d";
+            ctx.fillRect(enemy.x * TILE_SIZE + 4, enemy.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+            
+            // Hiasan pola kotak tengah musuh
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(enemy.x * TILE_SIZE + TILE_SIZE / 2 - 3, enemy.y * TILE_SIZE + TILE_SIZE / 2 - 3, 6, 6);
+        });
+
+        // Gambar Pemain (Kotak Biru dengan Border Estetik Neon)
+        if (currentGameState !== "GAMEOVER") {
+            ctx.fillStyle = "#0099ff";
+            ctx.fillRect(player.x * TILE_SIZE + 4, player.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+            
+            ctx.strokeStyle = "#00ffcc";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(player.x * TILE_SIZE + 6, player.y * TILE_SIZE + 6, TILE_SIZE - 12, TILE_SIZE - 12);
+        }
+    }
+
+    // Inisialisasi Menu Utama saat Game Pertama Kali Dimuat
+    changeStateScreen("menu");
+</script>
+</body>
+</html>

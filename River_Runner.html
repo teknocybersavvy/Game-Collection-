@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RIVER RUNNER </title>
+    <style>
+/* Container Utama */
+#loading-screen {
+    position: fixed;
+    inset: 0;
+    background: #3498db;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
+
+/* Track Loading Bar */
+.loader-track {
+    width: 250px;
+    height: 10px;
+    background: rgba(0,0,0,0.2);
+    border-radius: 20px;
+    position: relative;
+}
+
+#loading-bar {
+    width: 0%;
+    height: 100%;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 0 10px white;
+}
+
+/* RAKIT TRAPESIUM TERBALIK */
+#loading-raft {
+    position: absolute;
+    bottom: 25px; /* Tepat di atas bar */
+    left: 0%;
+    width: 50px;
+    height: 35px;
+    transform: translateX(-50%);
+}
+
+.raft-body {
+    width: 50px;
+    height: 25px;
+    background: #5d4037;
+    /* Trapesium Terbalik Logic */
+    clip-path: polygon(0% 0%, 100% 0%, 80% 100%, 20% 100%);
+    position: absolute;
+    bottom: 0;
+}
+
+.raft-flag {
+    position: absolute;
+    bottom: 25px;
+    left: 24px;
+    width: 2px;
+    height: 18px;
+    background: #eee;
+}
+
+.raft-flag::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 2px;
+    width: 15px;
+    height: 10px;
+    background: #e74c3c; /* Bendera Merah */
+}
+
+/* Animasi Ombak */
+.floating-raft {
+    animation: raftWave 1.5s infinite ease-in-out;
+}
+
+@keyframes raftWave {
+    0%, 100% { transform: translateX(-50%) translateY(0) rotate(-3deg); }
+    50% { transform: translateX(-50%) translateY(-15px) rotate(3deg); }
+}
+
+        body { margin: 0; background: #2c3e50; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; font-family: sans-serif; touch-action: none; }
+        canvas { position: absolute; top: 0; left: 0; background: #3498db; z-index: 1; }
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; z-index: 999; text-align: center; }
+        .hidden { display: none !important; }
+        button { padding: 12px 25px; margin: 8px; font-size: 16px; cursor: pointer; border: none; border-radius: 8px; background: #e67e22; color: white; font-weight: bold; pointer-events: auto; box-shadow: 0 4px 0 #d35400; }
+        button:active { transform: translateY(2px); box-shadow: none; }
+        #hud { position: absolute; top: 10px; width: 100%; display: flex; justify-content: space-around; color: white; font-size: 20px; font-weight: bold; z-index: 100; text-shadow: 2px 2px #000; pointer-events: none; }
+        #shop-container { width: 85%; max-width: 380px; background: #34495e; padding: 15px; border-radius: 15px; border: 3px solid #f1c40f; }
+        #preview-box { width: 120px; height: 120px; background: #2980b9; margin: 10px auto; border-radius: 10px; border: 3px solid #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+        #shop-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 200px; overflow-y: auto; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 5px; }
+        .shop-item { padding: 10px; background: #2c3e50; border-radius: 5px; font-size: 12px; cursor: pointer; border: 2px solid transparent; }
+        .shop-item.owned { border-color: #2ecc71; }
+        .shop-item.selected { background: #e67e22; border-color: white; }
+        .modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #c0392b; padding: 20px; border-radius: 15px; z-index: 1001; border: 4px solid white; text-align: center; width: 70%; }
+    </style>
+</head>
+<body>
+<div id="loading-screen">
+    <div style="position: relative; width: 250px;">
+        <div id="loading-raft" class="floating-raft">
+            <div class="raft-flag"></div>
+            <div class="raft-body"></div>
+        </div>
+        
+        <div class="loader-track">
+            <div id="loading-bar"></div>
+        </div>
+    </div>
+
+    <div id="load-pct" style="color: white; font-family: 'Courier New'; margin-top: 20px; font-size: 20px;">0%</div>
+    <div style="color: rgba(255,255,255,0.7); font-size: 12px; font-family: 'Courier New';margin-top: 5px; text-transform: uppercase; letter-spacing: 2px;">Mempersiapkan Rakit...</div>
+</div>
+
+
+
+    <div id="hud">
+        <div>Coin:<span id="coin-val">0</span></div>
+        <div>Jarak:<span id="dist-val">0</span>m</div>
+    </div>
+
+    <div id="ui-start" class="overlay">
+        <h1 style="font-size: 40px; margin: 0;">RIVER RUNNER</h1>
+        <p>Kendalikan Rakit Dan Hindari Rintangan</p>
+        <button id="btn-start">MULAI MAIN</button>
+        <button id="btn-open-shop">SHOP </button>
+    </div>
+
+    <div id="ui-shop" class="overlay hidden">
+        <div id="shop-container">
+            <h2 style="margin:0">COLLECTION</h2>
+            <p>Koin: <span id="shop-coins">0</span></p>
+            <div id="preview-box"><canvas id="prevCanvas" width="120" height="120"></canvas></div>
+            <p id="prev-name" style="color:#f1c40f; font-weight:bold; margin:5px 0;">Pilih</p>
+            <div id="shop-list"></div>
+            <button id="btn-close-shop">KELUAR</button>
+        </div>
+    </div>
+
+    <div id="confirm-modal" class="modal hidden">
+        <h3 id="modal-text">Beli rakit ini?</h3>
+        <button id="confirm-yes" style="background:#2ecc71">BELI</button>
+        <button id="confirm-no">BATAL</button>
+    </div>
+
+    <div id="ui-lose" class="overlay hidden">
+        <h1 style="color:#e74c3c;">HANCUR TOTAL!</h1>
+        <p>Jarak: <span id="final-score">0</span>m</p>
+        <button id="btn-restart">ULANG</button>
+        <button id="btn-home">HOME</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const pCanvas = document.getElementById('prevCanvas');
+        const pCtx = pCanvas.getContext('2d');
+
+        let raft, obstacles, coins, waves, distance, gameSpeed, isPlaying, isDying, deathTimer, particles, floatingTexts;
+        let totalCoins = parseInt(localStorage.getItem('river_coins')) || 0;
+        let ownedRafts = JSON.parse(localStorage.getItem('river_rafts')) || [0];
+        let selectedIdx = parseInt(localStorage.getItem('river_selected')) || 0;
+        let shopPendingIdx = -1;
+
+        const raftTypes = [
+            {n:"Sturdy Oak", p:0, c:"#5d4037", logs:8, sp:null},
+            {n:"Bamboo Float", p:250, c:"#90be6d", logs:5, sp:null},
+            {n:"Crimson Flag", p:600, c:"#bc4749", logs:4, sp:"flag"},
+            {n:"Iron Fortress", p:1200, c:"#71797e", logs:1, sp:"armor"},
+            {n:"Royal Gilded", p:2500, c:"#ffd700", logs:4, sp:"crown"},
+            {n:"Emerald Sea", p:4000, c:"#2ecc71", logs:3, sp:"aura"},
+            {n:"Shadow Stealth", p:6000, c:"#2c3e50", logs:2, sp:null},
+            {n:"Pinky raft", p:8500, c:"#ff69b4", logs:6, sp:"aura"},
+            {n:"Lava Rock", p:11000, c:"#e67e22", logs:5, sp:"armor"},
+            {n:"White Birch", p:14000, c:"#ecf0f1", logs:3, sp:null},
+            {n:"Deep Purple", p:18000, c:"#8e44ad", logs:4, sp:"aura"},
+            {n:"Neon Rider", p:23000, c:"#ccff00", logs:2, sp:"armor"},
+            {n:"Frost Bite", p:29000, c:"#a2d2ff", logs:5, sp:null},
+            {n:"Tiger Wood", p:36000, c:"#d35400", logs:3, sp:"flag"},
+            {n:"Steel Titan", p:45000, c:"#95a5a6", logs:1, sp:"armor"},
+            {n:"Golden Dragon", p:55000, c:"#f1c40f", logs:4, sp:"flag"},
+            {n:"Vampire Blood", p:70000, c:"#c0392b", logs:3, sp:"aura"},
+            {n:"Midnight", p:90000, c:"#111111", logs:5, sp:null},
+            {n:"Cosmic Voyager", p:150000, c:"#4834d4", logs:4, sp:"aura"},
+            {n:"GODLY RAFT", p:500000, c:"#ffffff", logs:6, sp:"crown"}
+        ];
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initData();
+        }
+
+        function initData() {
+            let t = raftTypes[selectedIdx];
+            raft = { x: canvas.width/2-25, y: canvas.height-160, w: 50, h: 70, tx: canvas.width/2-25, hp: 100, type: t, shake: 0 };
+            obstacles = []; coins = []; waves = []; particles = []; floatingTexts = [];
+            distance = 0; gameSpeed = 5; isDying = false; deathTimer = 0;
+            for (let i = 0; i < 20; i++) waves.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height});
+        }
+
+        function drawRaftBody(targetCtx, r, x, y, w, h, isPreview=false) {
+            targetCtx.save();
+            if(!isPreview && isDying && deathTimer < 40) targetCtx.translate((Math.random()-0.5)*15, 0);
+            const logs = r.logs || 3;
+            const logW = w / logs;
+            for(let i=0; i<logs; i++) {
+                targetCtx.fillStyle = r.c;
+                targetCtx.fillRect(x + (i*logW), y, logW-2, h);
+            }
+            targetCtx.fillStyle = "#d4ac0d";
+            targetCtx.fillRect(x-2, y + 15, w+4, 4);
+            targetCtx.fillRect(x-2, y + h - 20, w+4, 4);
+            if(r.sp === "flag") {
+                targetCtx.fillStyle = "red"; targetCtx.fillRect(x+w/2, y+10, 15, 10);
+                targetCtx.fillStyle = "white"; targetCtx.fillRect(x+w/2, y+10, 2, 25);
+            }
+            targetCtx.restore();
+        }
+
+        function updateShopUI() {
+            const list = document.getElementById('shop-list');
+            document.getElementById('shop-coins').innerText = totalCoins;
+            list.innerHTML = '';
+            raftTypes.forEach((r, i) => {
+                const div = document.createElement('div');
+                div.className = `shop-item ${ownedRafts.includes(i)?'owned':''} ${selectedIdx===i?'selected':''}`;
+                div.innerHTML = `<b>${r.n}</b><br>${ownedRafts.includes(i)?'MILIK':'💰 '+r.p}`;
+                div.onclick = () => shopClick(i);
+                list.appendChild(div);
+            });
+            drawPreview(selectedIdx);
+        }
+
+        let lastClick = 0;
+        function shopClick(i) {
+            let now = Date.now();
+            drawPreview(i);
+            if(now - lastClick < 350) {
+                if(ownedRafts.includes(i)) {
+                    selectedIdx = i;
+                    localStorage.setItem('river_selected', i);
+                    updateShopUI();
+                } else {
+                    shopPendingIdx = i;
+                    document.getElementById('confirm-modal').classList.remove('hidden');
+                }
+            }
+            lastClick = now;
+        }
+
+        function drawPreview(i) {
+            const r = raftTypes[i];
+            document.getElementById('prev-name').innerText = r.n;
+            pCtx.clearRect(0,0,120,120);
+            drawRaftBody(pCtx, r, 35, 25, 50, 70, true);
+        }
+
+        document.getElementById('confirm-yes').onclick = () => {
+            const r = raftTypes[shopPendingIdx];
+            if(totalCoins >= r.p) {
+                totalCoins -= r.p;
+                ownedRafts.push(shopPendingIdx);
+                selectedIdx = shopPendingIdx;
+                localStorage.setItem('river_coins', totalCoins);
+                localStorage.setItem('river_rafts', JSON.stringify(ownedRafts));
+                localStorage.setItem('river_selected', selectedIdx);
+                document.getElementById('confirm-modal').classList.add('hidden');
+                updateShopUI();
+            } else { alert("Koin Kurang!"); document.getElementById('confirm-modal').classList.add('hidden'); }
+        };
+
+        function update() {
+            if(!isPlaying) return;
+            if(!isDying) {
+                raft.x += (raft.tx - raft.x) * 0.25;
+                distance += 0.2;
+                document.getElementById('dist-val').innerText = Math.floor(distance);
+                gameSpeed += 0.001;
+
+                if(Math.random() < 0.04 && obstacles.length < 4) {
+                    let type = Math.random();
+                    if(type < 0.7) obstacles.push({x: Math.random()*(canvas.width-50), y:-60, w:50, h:50, t:"stone"});
+                    else {
+                        let woodW = 100 + Math.random() * (canvas.width * 0.5 - 100);
+                        if(!obstacles.some(o => o.y < 200)) obstacles.push({x: Math.random()*(canvas.width-woodW), y:-30, w:woodW, h:25, t:"wood"});
+                    }
+                }
+                // Spawn koin lebih jarang
+                if(Math.random() < 0.015) coins.push({x:Math.random()*(canvas.width-20), y:-20});
+
+                obstacles.forEach((o, i) => {
+                    o.y += gameSpeed;
+                    if(raft.x < o.x+o.w && raft.x+raft.w > o.x && raft.y < o.y+o.h && raft.y+raft.h > o.y) { isDying = true; gameSpeed = 0; }
+                    if(o.y > canvas.height) obstacles.splice(i, 1);
+                });
+            } else {
+                deathTimer++;
+                if(deathTimer === 40) {
+                    for(let i=0; i<25; i++) particles.push({x:raft.x+25, y:raft.y+35, vx:(Math.random()-0.5)*20, vy:(Math.random()-0.5)*20, l:1, c:raft.type.c});
+                    raft.hp = 0;
+                }
+                if(deathTimer > 100) {
+                    isPlaying = false;
+                    document.getElementById('final-score').innerText = Math.floor(distance);
+                    document.getElementById('ui-lose').classList.remove('hidden');
+                }
+            }
+
+            coins.forEach((c, i) => {
+                c.y += (isDying ? 0 : gameSpeed);
+                if(raft.x < c.x+20 && raft.x+raft.w > c.x && raft.y < c.y+20 && raft.y+raft.h > c.y) {
+                    // SISTEM RANDOM KOIN 1-20
+                    let randAdd = Math.floor(Math.random() * 20) + 1;
+                    totalCoins += randAdd;
+                    document.getElementById('coin-val').innerText = totalCoins;
+                    // Munculkan teks melayang
+                    floatingTexts.push({x: c.x, y: c.y, val: "+"+randAdd, l: 1});
+                    coins.splice(i,1);
+                }
+                if(c.y > canvas.height) coins.splice(i,1);
+            });
+
+            floatingTexts.forEach((t, i) => { t.y -= 2; t.l -= 0.02; if(t.l <= 0) floatingTexts.splice(i,1); });
+            particles.forEach((p, i) => { p.x+=p.vx; p.y+=p.vy; p.l-=0.025; if(p.l<=0) particles.splice(i,1); });
+            waves.forEach(w => { if(!isDying) w.y += gameSpeed*1.5; if(w.y > canvas.height) w.y = -20; });
+        }
+
+        function draw() {
+            ctx.fillStyle = "#3498db"; ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.fillStyle = "rgba(255,255,255,0.4)"; waves.forEach(w => ctx.fillRect(w.x, w.y, 30, 2));
+            
+            coins.forEach(c => { 
+                ctx.fillStyle="#f1c40f"; ctx.beginPath(); ctx.arc(c.x+10, c.y+10, 10, 0, Math.PI*2); ctx.fill(); 
+                ctx.strokeStyle="#fff"; ctx.stroke();
+            });
+
+            obstacles.forEach(o => {
+                ctx.fillStyle = (o.t === "stone") ? "#7f8c8d" : "#5d4037";
+                ctx.fillRect(o.x, o.y, o.w, o.h);
+            });
+
+            floatingTexts.forEach(t => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${t.l})`;
+                ctx.font = "bold 20px Arial";
+                ctx.fillText(t.val, t.x, t.y);
+            });
+
+            particles.forEach(p => { ctx.fillStyle=p.c; ctx.globalAlpha=p.l; ctx.fillRect(p.x, p.y, 12, 12); ctx.globalAlpha=1; });
+            if(raft.hp > 0) drawRaftBody(ctx, raft.type, raft.x, raft.y, raft.w, raft.h);
+            update(); requestAnimationFrame(draw);
+        }
+
+        document.getElementById('btn-start').onclick = () => { document.getElementById('ui-start').classList.add('hidden'); isPlaying = true; initData(); };
+        document.getElementById('btn-open-shop').onclick = () => { document.getElementById('ui-shop').classList.remove('hidden'); updateShopUI(); };
+        document.getElementById('btn-close-shop').onclick = () => document.getElementById('ui-shop').classList.add('hidden');
+        document.getElementById('btn-restart').onclick = () => { document.getElementById('ui-lose').classList.add('hidden'); isPlaying = true; initData(); };
+        document.getElementById('btn-home').onclick = () => location.reload();
+        canvas.addEventListener('touchmove', (e) => { if(isPlaying && !isDying) raft.tx = e.touches[0].clientX - raft.w/2; e.preventDefault(); }, {passive:false});
+        window.addEventListener('resize', resize);
+        resize(); draw();
+      
+// Fungsi Loading Screen Cerdas
+function startLoading() {
+    // CEK APAKAH SUDAH PERNAH LOADING (Biar gak muncul pas ke Home)
+    if (sessionStorage.getItem('gameLoaded')) {
+        document.getElementById('loading-screen').style.display = 'none';
+        return;
+    }
+
+    let progress = 0;
+    const bar = document.getElementById('loading-bar');
+    const raft = document.getElementById('loading-raft');
+    const pctText = document.getElementById('load-pct');
+    const screen = document.getElementById('loading-screen');
+
+    const interval = setInterval(() => {
+        progress += Math.random() * 5; // Kecepatan loading
+        
+        if (progress > 100) progress = 100;
+
+        bar.style.width = progress + "%";
+        raft.style.left = progress + "%";
+        pctText.innerText = Math.floor(progress) + "%";
+
+        if (progress >= 100) {
+            clearInterval(interval);
+            // Simpan status agar tidak loading lagi saat kembali ke Home
+            sessionStorage.setItem('gameLoaded', 'true');
+            
+            setTimeout(() => {
+                screen.style.transition = "opacity 0.6s";
+                screen.style.opacity = "0";
+                setTimeout(() => screen.classList.add('hidden'), 600);
+            }, 500);
+        }
+    }, 80);
+}
+
+// Panggil fungsi saat window load
+window.addEventListener('load', startLoading);
+
+    </script>
+</body>
+</html>

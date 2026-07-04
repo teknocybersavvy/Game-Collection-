@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TIC TAC TOE - HARD AI EDITION</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; padding: 0;
+            background-color: #0f0f0f;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; color: white;
+        }
+
+        h1 { margin: 0 0 10px 0; letter-spacing: 3px; font-size: 1.5rem; color: #ff5252; text-shadow: 0 0 10px rgba(255,82,82,0.3); }
+
+        .mode-container { margin-bottom: 15px; display: flex; gap: 10px; }
+        
+        .mode-btn {
+            padding: 10px 18px; border: 2px solid #ff5252; border-radius: 8px;
+            background: transparent; cursor: pointer; font-weight: bold;
+            transition: 0.3s; color: #ff5252; font-size: 0.85rem;
+        }
+
+        .mode-btn.active { background-color: #ff5252; color: #fff; box-shadow: 0 0 20px rgba(255,82,82,0.4); }
+
+        .score-board {
+            display: flex; gap: 30px; margin-bottom: 20px;
+            background: rgba(255,255,255,0.05);
+            padding: 15px 35px; border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .score-item { text-align: center; font-weight: bold; font-size: 1.5rem; min-width: 70px; }
+        .score-item span { display: block; font-size: 0.7rem; color: #888; text-transform: uppercase; margin-bottom: 5px; }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 95px);
+            grid-template-rows: repeat(3, 95px);
+            gap: 12px; background-color: #333;
+            padding: 12px; border-radius: 15px;
+        }
+
+        .cell {
+            width: 95px; height: 95px;
+            background-color: #1a1a1a;
+            display: flex; align-items: center;
+            justify-content: center;
+            font-size: 3rem; font-weight: bold;
+            border-radius: 10px; cursor: pointer;
+        }
+
+        .cell.x { color: #ff5252; }
+        .cell.o { color: #448aff; }
+
+        #status { 
+            margin-top: 20px; font-size: 1.2rem; font-weight: bold; 
+            color: #ff5252; height: 30px;
+        }
+
+        #timer-msg { font-size: 0.85rem; color: #666; margin-top: 10px; opacity: 0; }
+        .show { opacity: 1 !important; }
+        .winner-cell { background-color: rgba(255, 82, 82, 0.2) !important; }
+    </style>
+</head>
+<body>
+
+    <h1>TIC TAC TOE</h1>
+
+    <div class="mode-container">
+        <button id="btn-pvp" class="mode-btn active" onclick="Game.setMode('pvp')">MODE A (TEMAN)</button>
+        <button id="btn-pva" class="mode-btn" onclick="Game.setMode('pva')">MODE B (AI HARD)</button>
+    </div>
+
+    <div class="score-board">
+        <div class="score-item"><span id="label-x">Player X</span><div id="score-x">0</div></div>
+        <div class="score-item"><span id="label-o">Player O</span><div id="score-o">0</div></div>
+    </div>
+
+    <div class="board" id="board">
+        <div class="cell" data-index="0"></div><div class="cell" data-index="1"></div><div class="cell" data-index="2"></div>
+        <div class="cell" data-index="3"></div><div class="cell" data-index="4"></div><div class="cell" data-index="5"></div>
+        <div class="cell" data-index="6"></div><div class="cell" data-index="7"></div><div class="cell" data-index="8"></div>
+    </div>
+
+    <div id="status">Ketuk untuk Mulai</div>
+    <div id="timer-msg">Gantian jalan duluan dalam 3 detik...</div>
+
+<script>
+const Game = {
+    board: ["", "", "", "", "", "", "", "", ""],
+    currentPlayer: "X",
+    firstPlayerNextRound: "O",
+    isGameActive: true,
+    mode: "pvp",
+    scores: { pvp: { x: 0, o: 0 }, pva: { x: 0, o: 0 } },
+    winConditions: [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]],
+    audioStarted: false,
+
+    init() {
+        document.querySelectorAll('.cell').forEach(cell => {
+            cell.addEventListener('click', () => {
+                if(!this.audioStarted) this.startBGM();
+                this.handleCellClick(cell);
+            });
+        });
+        this.loadScores();
+    },
+
+    startBGM() {
+        this.audioStarted = true;
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const master = ctx.createGain(); master.gain.value = 1.8; master.connect(ctx.destination);
+        const play = (t, f, ty, d, v) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.type = ty; o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+            o.connect(g); g.connect(master); o.start(t); o.stop(t + d);
+        };
+        let s = 0;
+        setInterval(() => {
+            const now = ctx.currentTime;
+            if(s % 4 === 0) play(now, 55, 'sine', 0.4, 0.8);
+            if(s % 8 === 4) play(now, 850, 'square', 0.1, 0.2);
+            if(s % 4 === 2) play(now, 350, 'triangle', 0.4, 0.1);
+            s++;
+        }, 220);
+    },
+
+    setMode(m) {
+        this.mode = m;
+        document.getElementById('btn-pvp').className = (m === 'pvp' ? 'mode-btn active' : 'mode-btn');
+        document.getElementById('btn-pva').className = (m === 'pva' ? 'mode-btn active' : 'mode-btn');
+        document.getElementById('label-o').innerText = (m === 'pva' ? 'AI ' : 'Player O');
+        this.updateScoreUI();
+        this.reset(true);
+    },
+
+    handleCellClick(cell) {
+        const idx = cell.getAttribute('data-index');
+        if (this.board[idx] !== "" || !this.isGameActive) return;
+
+        this.makeMove(idx, this.currentPlayer);
+
+        if (this.checkWinner()) {
+            this.scores[this.mode][this.currentPlayer.toLowerCase()]++;
+            this.saveScores();
+            this.updateScoreUI();
+            this.endGame(`PEMAIN ${this.currentPlayer} MENANG!`);
+            return;
+        }
+
+        if (!this.board.includes("")) {
+            this.endGame("HASIL SERI!");
+            return;
+        }
+
+        this.currentPlayer = this.currentPlayer === "X" ? "O" : "X";
+        document.getElementById('status').innerText = `Giliran ${this.currentPlayer}`;
+
+        if (this.mode === "pva" && this.currentPlayer === "O" && this.isGameActive) {
+            setTimeout(() => this.aiMove(), 600);
+        }
+    },
+
+    makeMove(idx, p) {
+        this.board[idx] = p;
+        const cell = document.querySelector(`.cell[data-index="${idx}"]`);
+        cell.innerText = p;
+        cell.classList.add(p.toLowerCase());
+    },
+
+    aiMove() {
+        let move = null;
+        // AI CHANCE 85% - Hanya 15% peluang ceroboh
+        const isClumsy = Math.random() < 0.15; 
+
+        if (!isClumsy) {
+            move = this.findIdx("O"); // Cari menang
+            if (move === null) move = this.findIdx("X"); // Block pemain
+        }
+
+        if (move === null) {
+            const avail = this.board.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+            if (avail.includes(4)) move = 4; // Ambil tengah
+            else move = avail[Math.floor(Math.random() * avail.length)];
+        }
+
+        this.handleCellClick(document.querySelector(`.cell[data-index="${move}"]`));
+    },
+
+    findIdx(p) {
+        for (let cond of this.winConditions) {
+            const [a, b, c] = cond;
+            const line = [this.board[a], this.board[b], this.board[c]];
+            if (line.filter(s => s === p).length === 2 && line.filter(s => s === "").length === 1) {
+                if (this.board[a] === "") return a;
+                if (this.board[b] === "") return b;
+                return c;
+            }
+        }
+        return null;
+    },
+
+    checkWinner() {
+        for (let cond of this.winConditions) {
+            const [a, b, c] = cond;
+            if (this.board[a] !== "" && this.board[a] === this.board[b] && this.board[a] === this.board[c]) {
+                [a, b, c].forEach(i => document.querySelector(`.cell[data-index="${i}"]`).classList.add('winner-cell'));
+                return true;
+            }
+        }
+        return false;
+    },
+
+    updateScoreUI() {
+        const s = this.scores[this.mode];
+        document.getElementById('score-x').innerText = s.x;
+        document.getElementById('score-o').innerText = s.o;
+    },
+
+    saveScores() { localStorage.setItem('ttt_vfinal_scores', JSON.stringify(this.scores)); },
+    loadScores() {
+        const saved = localStorage.getItem('ttt_vfinal_scores');
+        if (saved) { this.scores = JSON.parse(saved); this.updateScoreUI(); }
+    },
+
+    endGame(msg) {
+        this.isGameActive = false;
+        document.getElementById('status').innerText = msg;
+        document.getElementById('timer-msg').classList.add('show');
+        setTimeout(() => {
+            this.reset(false);
+            document.getElementById('timer-msg').classList.remove('show');
+        }, 3000);
+    },
+
+    reset(forceX) {
+        this.board = ["", "", "", "", "", "", "", "", ""];
+        document.querySelectorAll('.cell').forEach(c => { c.innerText = ""; c.className = "cell"; });
+        if (forceX) { this.currentPlayer = "X"; this.firstPlayerNextRound = "O"; } 
+        else { this.currentPlayer = this.firstPlayerNextRound; this.firstPlayerNextRound = this.currentPlayer === "X" ? "O" : "X"; }
+        this.isGameActive = true;
+        document.getElementById('status').innerText = `Giliran ${this.currentPlayer}`;
+        if (this.mode === "pva" && this.currentPlayer === "O") setTimeout(() => this.aiMove(), 600);
+    }
+};
+
+window.onload = () => Game.init();
+</script>
+</body>
+</html>

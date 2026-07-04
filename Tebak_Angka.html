@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ANGKA RAHASIA - CLEAN VERSION</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; padding: 0;
+            background-color: #0d0d12;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; color: white;
+        }
+
+        /* SCREEN AWAL */
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #1e1e3f 0%, #0d0d12 100%);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 100; transition: 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .logo-box {
+            width: 100px; height: 100px;
+            background: #00ffcc; border-radius: 25px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 3.5rem; color: #000; font-weight: 900;
+            margin-bottom: 25px; box-shadow: 0 0 40px rgba(0, 255, 204, 0.4);
+            animation: float 3s infinite ease-in-out;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(10deg); }
+        }
+
+        .menu-title { font-size: 2.2rem; font-weight: 900; margin-bottom: 40px; color: #fff; letter-spacing: 3px; }
+
+        .btn-start {
+            padding: 18px 50px; font-size: 1.1rem; font-weight: 800;
+            background: #00ffcc; color: #0d0d12; border: none;
+            border-radius: 15px; cursor: pointer;
+            box-shadow: 0 10px 25px rgba(0, 255, 204, 0.3);
+            transition: 0.3s;
+        }
+
+        .btn-start:active { transform: scale(0.95); }
+
+        /* GAME CONTAINER */
+        .container {
+            width: 90%; max-width: 380px;
+            background: #16161f;
+            padding: 30px; border-radius: 25px;
+            text-align: center; border: 1px solid #333;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+            display: none;
+        }
+
+        .level-badge {
+            background: #00ffcc; color: #0d0d12;
+            padding: 6px 20px; border-radius: 50px;
+            font-weight: 800; font-size: 0.85rem;
+            display: inline-block; margin-bottom: 15px;
+        }
+
+        h1 { margin: 5px 0 25px 0; color: #fff; font-size: 1.6rem; letter-spacing: 1px; }
+        
+        .stats-grid {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 12px; margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: rgba(255,255,255,0.03);
+            padding: 12px; border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .stat-label { font-size: 0.6rem; color: #888; text-transform: uppercase; margin-bottom: 5px; }
+        .stat-value { font-size: 1.4rem; font-weight: bold; color: #00ffcc; }
+
+        .hint-box {
+            height: 60px; display: flex; align-items: center; justify-content: center;
+            font-weight: 500; font-size: 1.1rem; color: #ddd; margin-bottom: 25px;
+        }
+
+        input[type="number"] {
+            width: 100%; padding: 18px; border-radius: 18px;
+            border: 2px solid #333; background: #0d0d12; color: #00ffcc;
+            font-size: 2rem; text-align: center; margin-bottom: 15px;
+            outline: none; transition: 0.3s;
+        }
+
+        input[type="number"]:focus { border-color: #00ffcc; background: #1a1a26; }
+
+        .btn-action {
+            width: 100%; padding: 18px; border-radius: 18px;
+            border: none; background: #00ffcc; color: #0d0d12;
+            font-weight: 800; font-size: 1.1rem; cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+
+        .correct-text { color: #00ffcc; font-weight: bold; animation: glow 1s infinite alternate; }
+        @keyframes glow { from { text-shadow: 0 0 5px #00ffcc; } to { text-shadow: 0 0 20px #00ffcc; } }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <div class="logo-box">?</div>
+        <div class="menu-title">ANGKA RAHASIA</div>
+        <button class="btn-start" onclick="Game.startGame()">MULAI GAME</button>
+    </div>
+
+    <div class="container" id="game-card">
+        <div class="level-badge">LEVEL <span id="current-level">1</span></div>
+        <h1>TEBAK ANGKA</h1>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Nyawa</div>
+                <div class="stat-value" id="lives">10</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Rentang</div>
+                <div class="stat-value" id="range-info">1-20</div>
+            </div>
+        </div>
+
+        <div class="hint-box" id="hint">Tebak angka rahasianya!</div>
+
+        <input type="number" id="input-guess" placeholder="0" inputmode="numeric">
+        
+        <button class="btn-action" onclick="Game.checkGuess()">KIRIM TEBAKAN</button>
+    </div>
+
+<script>
+const Game = {
+    level: 1,
+    target: 0,
+    range: 20,
+    lives: 10,
+    maxLives: 10,
+    isActive: false,
+    audioStarted: false,
+
+    init() {
+        this.loadData();
+        document.getElementById('input-guess').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') this.checkGuess();
+        });
+    },
+
+    startGame() {
+        document.getElementById('start-screen').style.opacity = '0';
+        setTimeout(() => {
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('game-card').style.display = 'block';
+            this.isActive = true;
+            this.setupLevel();
+            this.startBGM();
+        }, 600);
+    },
+
+    startBGM() {
+        if(this.audioStarted) return;
+        this.audioStarted = true;
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const master = ctx.createGain(20.6); master.gain.value = 20.6; master.connect(ctx.destination);
+        
+        const playSnd = (t, f, ty, d, v) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.type = ty; o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+            o.connect(g); g.connect(master); o.start(t); o.stop(t + d);
+        };
+
+        let step = 0;
+        setInterval(() => {
+            const now = ctx.currentTime;
+            if(step % 4 === 0) playSnd(now, 500, 'sine', 1.5, 10.7);
+            if(step % 8 === 4) playSnd(now, 60, 'triangle', 0.1, 8.15);
+            if(step % 4 === 1) playSnd(now, 992 + (step%4)*20, 'sine', 0.6, 4.12);
+            step++;
+        }, 240);
+    },
+
+    setupLevel() {
+        this.range = this.level * 20;
+        this.maxLives = 9 + this.level; 
+        this.lives = this.maxLives;
+        this.target = Math.floor(Math.random() * this.range) + 1;
+        
+        document.getElementById('current-level').innerText = this.level;
+        document.getElementById('lives').innerText = this.lives;
+        document.getElementById('range-info').innerText = `1-${this.range}`;
+        document.getElementById('hint').innerText = `Tebak angka 1 sampai ${this.range}`;
+        this.isActive = true;
+    },
+
+    checkGuess() {
+        if(!this.isActive) return;
+        const input = document.getElementById('input-guess');
+        const guess = parseInt(input.value);
+        if(isNaN(guess)) return;
+
+        if(guess === this.target) {
+            this.win();
+        } else {
+            this.lives--;
+            document.getElementById('lives').innerText = this.lives;
+            document.getElementById('game-card').classList.add('shake');
+            setTimeout(() => document.getElementById('game-card').classList.remove('shake'), 400);
+
+            if(this.lives <= 0) {
+                this.lose();
+            } else {
+                this.setHint(guess < this.target ? `LEBIH BESAR DARI ${guess} ↑` : `LEBIH KECIL DARI ${guess} ↓`);
+                input.value = "";
+                input.focus();
+            }
+        }
+    },
+
+    setHint(txt) { document.getElementById('hint').innerText = txt; },
+
+    win() {
+        this.isActive = false;
+        document.getElementById('hint').innerHTML = `<span class="correct-text">MANTAP! Jawabannya ${this.target}</span>`;
+        this.level++;
+        this.saveData();
+        setTimeout(() => {
+            this.setupLevel();
+            document.getElementById('input-guess').value = "";
+            document.getElementById('input-guess').focus();
+        }, 2500);
+    },
+
+    lose() {
+        this.isActive = false;
+        this.setHint(`YAAH! Angkanya adalah ${this.target}`);
+        setTimeout(() => {
+            this.setupLevel();
+            document.getElementById('input-guess').value = "";
+            document.getElementById('input-guess').focus();
+        }, 3000);
+    },
+
+    saveData() { localStorage.setItem('angka_rah_clean_lvl', this.level); },
+    loadData() {
+        const saved = localStorage.getItem('angka_rah_clean_lvl');
+        if(saved) this.level = parseInt(saved);
+    }
+};
+
+window.onload = () => Game.init();
+</script>
+</body>
+</html>

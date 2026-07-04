@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MENDAKI BAMBU </title>
+    <style>
+            /* --- LOADING SCREEN STYLE --- */
+        #loading-screen {
+            position: fixed; inset: 0; background: #1b3022;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 2000; transition: opacity 0.6s ease;
+        }
+        .load-container { width: 220px; text-align: center; }
+        .load-title { color: #8bc34a; font-size: 24px; font-weight: bold; margin-bottom: 15px; letter-spacing: 3px; }
+        .load-bar-bg { width: 100%; height: 12px; background: #2e4d2e; border-radius: 10px; overflow: hidden; border: 2px solid #4caf50; }
+        #load-fill { width: 0%; height: 100%; background: #ffeb3b; transition: width 0.1s; }
+        .load-msg { color: #a5d6a7; font-size: 12px; margin-top: 10px; font-style: italic; }
+        
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { 
+            margin: 0; padding: 0; overflow: hidden; 
+            background: #2e4d2e; font-family: 'Trebuchet MS', sans-serif;
+            display: flex; flex-direction: column; height: 100vh;
+        }
+        
+        #header {
+            height: 70px; background: #1b3022; 
+            color: #fff; display: flex; justify-content: space-around; 
+            align-items: center; border-bottom: 4px solid #4caf50; z-index: 10;
+        }
+        .stat-box { text-align: center; }
+        .stat-label { font-size: 11px; text-transform: uppercase; color: #a5d6a7; font-weight: bold; }
+        .stat-val { font-size: 22px; font-weight: bold; color: #fff; display: block; }
+        #hi-val { color: #ffd700; text-shadow: 0 0 8px rgba(255,215,0,0.6); }
+
+        #gameArea { position: relative; flex-grow: 1; overflow: hidden; background: #3d5c3d; }
+        #gameCanvas { display: block; width: 100%; height: 100%; }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; background: #1b3022;
+            text-align: center; padding: 20px;
+        }
+        #mainMenu h1 { font-size: 48px; color: #fff; margin: 0; text-shadow: 4px 4px #2e4d2e; }
+        
+        .btn-start {
+            padding: 18px 50px; font-size: 24px; background: #4caf50; color: white;
+            border: none; border-radius: 60px; cursor: pointer;
+            box-shadow: 0 8px #1b5e20; font-weight: bold; transition: 0.2s; margin-top: 20px;
+        }
+        .btn-start:active { transform: translateY(4px); box-shadow: 0 2px #1b5e20; }
+
+        #gameOver { display: none; background: rgba(0,0,0,0.85); }
+        #deathTitle { color: #ff5252; font-size: 32px; margin: 0; text-transform: uppercase; }
+
+        #navControls {
+            height: 140px; background: #1b3022; display: flex;
+            justify-content: space-evenly; align-items: center;
+            border-top: 5px solid #4caf50;
+        }
+        .btn-arrow {
+            width: 44%; height: 100px; background: #2e4d2e; color: #fff;
+            border: 2px solid #4caf50; border-radius: 25px; font-size: 50px;
+            box-shadow: 0 7px #000; cursor: pointer;
+        }
+        .btn-arrow:active { transform: translateY(4px); box-shadow: 0 2px #000; background: #4caf50; }
+    </style>
+</head>
+<body>
+    <div id="loading-screen">
+        <div class="load-container">
+            <div class="load-title">MENDAKI BAMBU...</div>
+            <div class="load-bar-bg"><div id="load-fill"></div></div>
+            <div class="load-msg">Sedang menyiapkan arena permainan...</div>
+        </div>
+    </div>
+    
+<div id="header">
+    <div class="stat-box">
+        <span class="stat-label">REKOR</span>
+        <span id="hi-val" class="stat-val">0</span>
+    </div>
+    <div class="stat-box">
+        <span class="stat-label">TINGGI</span>
+        <span id="score-val" class="stat-val">0</span>
+    </div>
+</div>
+
+<div id="gameArea">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="mainMenu" class="overlay">
+        <h1>MENDAKI BAMBU</h1>
+        <p style="color: #a5d6a7; font-size: 18px;">GUNAKAN PANAH UNTUK BERGESER</p>
+        <button class="btn-start" onclick="beginGame()">MULAI</button>
+    </div>
+
+    <div id="gameOver" class="overlay">
+        <h2 id="deathTitle">TERJATUH!</h2>
+        <p id="final-info" style="color:#fff; font-size: 20px; margin: 15px 0;"></p>
+        <button class="btn-start" style="background:#795548" onclick="resetGame()">MAIN LAGI</button>
+    </div>
+</div>
+
+<div id="navControls">
+    <button class="btn-arrow" id="leftArrow">←</button>
+    <button class="btn-arrow" id="rightArrow">→</button>
+</div>
+
+<script>
+    // --- LOADING SCREEN LOGIC ---
+    window.addEventListener('load', () => {
+        const fill = document.getElementById('load-fill');
+        const loader = document.getElementById('loading-screen');
+        let progress = 0;
+        
+        let interval = setInterval(() => {
+            progress += Math.random() * 15; // Kecepatan loading acak biar natural
+            if (progress > 100) progress = 100;
+            fill.style.width = progress + '%';
+            
+            if (progress >= 100) {
+                clearInterval(interval);
+                setTimeout(() => {
+                    loader.style.opacity = '0';
+                    setTimeout(() => loader.style.display = 'none', 600);
+                }, 300);
+            }
+        }, 80);
+    });
+    
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const hiEl = document.getElementById('hi-val');
+    const scEl = document.getElementById('score-val');
+    const deathTitle = document.getElementById('deathTitle');
+    
+    let isRunning = false;
+    let score = 0;
+    let highScore = localStorage.getItem('BAMBOO_V3_HI') || 0;
+    let cameraY = 0;
+    let frameCount = 0;
+    let deathReason = ""; 
+
+    // --- AUDIO SYSTEM ---
+    let audioCtx;
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            playDynamicBGM();
+        }
+    }
+
+    function createNote(freq, type, vol, dur) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    function playDynamicBGM() {
+        const scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25]; 
+        let step = 0;
+        function scheduler() {
+            if (!isRunning) { setTimeout(scheduler, 500); return; }
+            if (step % 8 === 0) createNote(scale[0] / 2, 'square', 0.2, 0.5);
+            let note = scale[Math.floor(Math.random() * scale.length)];
+            createNote(note, 'triangle', 0.1, 0.5);
+            step++;
+            let nextTempo = Math.random() > 0.5 ? 100 : 300;
+            setTimeout(scheduler, nextTempo);
+        }
+        scheduler();
+    }
+
+    // --- GAME LOGIC ---
+    const player = {
+        x: 0, y: 0, w: 38, h: 38,
+        vx: 0, vy: 0, jump: -15, grav: 0.48, dir: 1
+    };
+
+    let platforms = [];
+    let birds = [];
+    let trees = [];
+    hiEl.innerText = highScore;
+
+    function beginGame() {
+        initAudio();
+        document.getElementById('mainMenu').style.display = 'none';
+        resetGame();
+    }
+
+    function resetGame() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        player.x = canvas.width / 2 - 19;
+        player.y = canvas.height - 150;
+        player.vy = player.jump;
+        player.vx = 0;
+        score = 0;
+        cameraY = 0;
+        platforms = [];
+        birds = [];
+        trees = [];
+        deathReason = "";
+        
+        // Generate BG Trees
+        for(let i=0; i<10; i++) {
+            trees.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height * 2,
+                w: 25, speed: 0.2 + Math.random() * 0.3
+            });
+        }
+        for(let i=0; i<8; i++) addPlatform(canvas.height - 100 - (i * 145));
+        document.getElementById('gameOver').style.display = 'none';
+        isRunning = true;
+        animate();
+    }
+
+    function addPlatform(y) {
+        platforms.push({ x: Math.random() * (canvas.width - 95), y: y, w: 95, h: 18 });
+        if(score > 30 && Math.random() > 0.7) addBird(y - 60);
+    }
+
+    function addBird(y) {
+        let x = Math.random() * canvas.width;
+        birds.push({
+            x: x, startX: x, y: y, w: 36, h: 24,
+            speed: 2.5 + Math.random() * 3, range: 100
+        });
+    }
+
+    const setMove = (v) => { if(isRunning) player.vx = v; player.dir = v !== 0 ? Math.sign(v) : player.dir; };
+    document.getElementById('leftArrow').addEventListener('mousedown', () => setMove(-8.5));
+    document.getElementById('rightArrow').addEventListener('mousedown', () => setMove(8.5));
+    document.getElementById('leftArrow').addEventListener('touchstart', (e) => { e.preventDefault(); setMove(-8.5); });
+    document.getElementById('rightArrow').addEventListener('touchstart', (e) => { e.preventDefault(); setMove(8.5); });
+    window.addEventListener('mouseup', () => setMove(0));
+    window.addEventListener('touchend', () => setMove(0));
+
+    function update() {
+        if(!isRunning) return;
+        player.vy += player.grav;
+        player.y += player.vy;
+        player.x += player.vx;
+        if(player.x > canvas.width) player.x = -player.w;
+        if(player.x < -player.w) player.x = canvas.width;
+        if(player.y < canvas.height * 0.45 + cameraY) cameraY = player.y - canvas.height * 0.45;
+
+        let cur = Math.floor(Math.abs(player.y - (canvas.height - 150)) / 12);
+        if(cur > score) {
+            score = cur;
+            scEl.innerText = score;
+            if(score > highScore) {
+                highScore = score;
+                hiEl.innerText = highScore;
+                localStorage.setItem('BAMBOO_V3_HI', highScore);
+            }
+        }
+
+        if(player.vy > 0) {
+            platforms.forEach(p => {
+                if(player.x + player.w * 0.8 > p.x && player.x + player.w * 0.2 < p.x + p.w &&
+                   player.y + player.h > p.y && player.y + player.h < p.y + p.h + player.vy) {
+                    player.vy = player.jump;
+                    player.y = p.y - player.h;
+                    createNote(200, 'sine', 0.05, 0.1); 
+                }
+            });
+        }
+
+        birds.forEach(b => {
+            b.x += b.speed;
+            if(Math.abs(b.x - b.startX) > b.range) b.speed *= -1;
+            if(player.x < b.x + b.w && player.x + player.w > b.x &&
+               player.y < b.y + b.h && player.y + player.h > b.y) {
+                deathReason = "BIRD";
+                endGame();
+            }
+        });
+
+        if(platforms[0].y > cameraY + canvas.height + 70) {
+            platforms.shift();
+            addPlatform(platforms[platforms.length-1].y - (135 + Math.random() * 45));
+        }
+
+        if(player.y > cameraY + canvas.height) { deathReason = "FALL"; endGame(); }
+    }
+
+    function endGame() {
+        isRunning = false;
+        deathTitle.innerText = (deathReason === "BIRD") ? "MATI MENABRAK BURUNG!" : "KAMU TERJATUH!";
+        deathTitle.style.color = (deathReason === "BIRD") ? "#ffeb3b" : "#ff5252";
+        document.getElementById('gameOver').style.display = 'flex';
+        document.getElementById('final-info').innerText = "Skor: " + score + "m";
+    }
+
+    function draw() {
+        // BACKGROUND LEBIH CERAH
+        ctx.fillStyle = "#3d5c3d";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(0, -cameraY);
+
+        // Pohon Lebih Terang
+        ctx.fillStyle = "#2e4d2e";
+        trees.forEach(t => { ctx.fillRect(t.x, (cameraY * t.speed) + (t.y % 1000), t.w, 800); });
+
+        // Bambu
+        platforms.forEach(p => {
+            ctx.fillStyle = "#8bc34a";
+            ctx.beginPath(); ctx.roundRect(p.x, p.y, p.w, p.h, 8); ctx.fill();
+            ctx.fillStyle = "#558b2f";
+            ctx.fillRect(p.x + 20, p.y, 4, p.h); ctx.fillRect(p.x + p.w - 24, p.y, 4, p.h);
+        });
+
+        // Burung
+        birds.forEach(b => {
+            ctx.fillStyle = "#f44336";
+            ctx.beginPath(); ctx.ellipse(b.x + b.w/2, b.y + b.h/2, b.w/2, b.h/2.5, 0, 0, Math.PI*2); ctx.fill();
+            let wing = Math.sin(frameCount * 0.4) * 12;
+            ctx.fillStyle = "#b71c1c";
+            ctx.beginPath(); ctx.moveTo(b.x + b.w/2, b.y + b.h/2); ctx.lineTo(b.x, b.y + wing); ctx.lineTo(b.x + b.w, b.y + wing); ctx.fill();
+        });
+
+        // Player
+        ctx.fillStyle = "#ffeb3b";
+        ctx.beginPath(); ctx.arc(player.x + player.w/2, player.y + player.h/2, player.w/2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#000";
+        ctx.beginPath(); ctx.arc(player.x + player.w/2 + (player.dir * 11), player.y + 15, 5, 0, Math.PI*2); ctx.fill();
+
+        ctx.restore();
+    }
+
+    function animate() {
+        if(!isRunning) return;
+        frameCount++; update(); draw(); requestAnimationFrame(animate);
+    }
+</script>
+</body>
+</html>

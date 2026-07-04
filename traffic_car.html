@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Traffic Overtaking 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; font-family: Arial, sans-serif; }
+    canvas { display: block; }
+
+    #ui { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+    #hud {
+      position: absolute; top: 12px; left: 12px;
+      background: rgba(0,0,0,.24); border-radius: 10px; padding: 10px 12px;
+      text-shadow: 0 2px 5px rgba(0,0,0,.55); font-weight: 700;
+    }
+
+    #controls {
+      position: absolute; left: 0; right: 0; bottom: 18px;
+      display: flex; justify-content: center; gap: 18px; pointer-events: none;
+    }
+    .btn {
+      width: 76px; height: 76px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.8);
+      background: rgba(20,20,20,.35); color: #fff;
+      font-size: 30px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: auto; cursor: pointer; touch-action: manipulation;
+    }
+    .btn:active { transform: scale(0.97); background: rgba(255,255,255,.22); }
+
+    #gameOver {
+      position: absolute; inset: 0; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,.35); pointer-events: auto;
+    }
+    #panel {
+      min-width: 250px; text-align: center;
+      background: rgba(0,0,0,.56); border: 1px solid rgba(255,255,255,.35);
+      border-radius: 14px; padding: 22px 24px;
+    }
+    #panel h2 { margin-bottom: 10px; }
+    #restartBtn {
+      margin-top: 14px; border: none; border-radius: 10px;
+      padding: 10px 16px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="hud">Jarak: <span id="score">0</span> m</div>
+    <div id="controls">
+      <button id="leftBtn" class="btn">◀</button>
+      <button id="rightBtn" class="btn">▶</button>
+    </div>
+    <div id="gameOver">
+      <div id="panel">
+        <h2>Game Over</h2>
+        <div>Jarak akhir: <span id="finalScore">0</span> m</div>
+        <button id="restartBtn">Main Lagi</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    const sky = 0x87ceeb;
+    scene.background = new THREE.Color(sky);
+    scene.fog = new THREE.Fog(sky, 38, 160);
+
+    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 350);
+    camera.position.set(0, 5.6, 11.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xdaf3ff, 0x56724f, 0.82));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.05);
+    sun.position.set(12, 26, 10);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -24; sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
+    scene.add(sun);
+
+    const laneX = [-2.9, 0, 2.9];
+    const ROAD_SEG = 20, ROAD_COUNT = 11;
+    const roadSegs = [], marks = [], sides = [];
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x31343d, roughness: 1 });
+    const markMat = new THREE.MeshStandardMaterial({ color: 0xf3f3f3, roughness: 0.65 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x5f9f54, roughness: 1 });
+
+    for (let i = 0; i < ROAD_COUNT; i++) {
+      const z = i * ROAD_SEG - 24;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, ROAD_SEG), roadMat);
+      road.position.set(0, -0.1, z); road.receiveShadow = true; scene.add(road); roadSegs.push(road);
+
+      const l = new THREE.Mesh(new THREE.BoxGeometry(22, 0.12, ROAD_SEG), grassMat);
+      l.position.set(-16, -0.12, z); l.receiveShadow = true; scene.add(l); sides.push(l);
+      const r = l.clone(); r.position.x = 16; scene.add(r); sides.push(r);
+
+      for (const x of [-1.45, 1.45]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 3.5), markMat);
+        m.position.set(x, 0.03, z); m.receiveShadow = true; scene.add(m); marks.push(m);
+      }
+    }
+
+    function makePlayerCar(color = 0xdc2f2f) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 2.65), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+      body.position.y = 0.55; body.castShadow = true; g.add(body);
+
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.45, 1.2), new THREE.MeshStandardMaterial({ color: 0xafd5ff, roughness: 0.25 }));
+      top.position.set(0, 1.0, -0.1); top.castShadow = true; g.add(top);
+
+      const wheelGeo = new THREE.BoxGeometry(0.3, 0.3, 0.56);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 1 });
+      [[-0.78,0.25,-0.85],[0.78,0.25,-0.85],[-0.78,0.25,0.85],[0.78,0.25,0.85]].forEach(([x,y,z]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x,y,z); g.add(w);
+      });
+      return g;
+    }
+
+    function makeTailLight(x, z) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0x000000 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.04), mat);
+      mesh.position.set(x, 0.38, z);
+      mesh.userData.offColor = 0x330000;
+      mesh.userData.onColor = 0xff2a2a;
+      return mesh;
+    }
+
+    function setBrakeLight(light, on) {
+      light.material.color.setHex(on ? light.userData.onColor : light.userData.offColor);
+      light.material.emissive.setHex(on ? 0xaa0000 : 0x000000);
+    }
+
+    const trafficColors = [0x2f77ff, 0x00a896, 0xff9f1c, 0x8d5cff, 0x5b5b5b, 0xe63946];
+
+    function makeTrafficVehicle(type) {
+      const g = new THREE.Group();
+      const color = trafficColors[(Math.random() * trafficColors.length) | 0];
+      let width = 1.5, length = 2.65;
+
+      if (type === 'car') {
+        const car = makePlayerCar(color);
+        g.add(car);
+      } else if (type === 'truck') {
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.68, 1.2), new THREE.MeshStandardMaterial({ color, roughness: 0.62 }));
+        cab.position.set(0, 0.56, -0.78); cab.castShadow = true; g.add(cab);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.75, 1.45), new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.85 }));
+        box.position.set(0, 0.6, 0.65); box.castShadow = true; g.add(box);
+        const wheelGeo = new THREE.BoxGeometry(0.3, 0.3, 0.56);
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 1 });
+        [[-0.78,0.25,-0.82],[0.78,0.25,-0.82],[-0.78,0.25,0.9],[0.78,0.25,0.9]].forEach(([x,y,z])=>{
+          const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x,y,z); g.add(w);
+        });
+      } else {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.44, 2.1), new THREE.MeshStandardMaterial({ color, roughness: 0.58 }));
+        body.position.y = 0.45; body.castShadow = true; g.add(body);
+        const rider = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.45), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 }));
+        rider.position.set(0, 0.88, 0.0); rider.castShadow = true; g.add(rider);
+        const wheelGeo = new THREE.BoxGeometry(0.26, 0.26, 0.4);
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1 });
+        [[-0.54,0.22,-0.7],[0.54,0.22,-0.7],[-0.54,0.22,0.7],[0.54,0.22,0.7]].forEach(([x,y,z])=>{
+          const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x,y,z); g.add(w);
+        });
+        width = 1.3; length = 2.5;
+      }
+
+      const tl1 = makeTailLight(-0.38, length * 0.5 + 0.02);
+      const tl2 = makeTailLight(0.38, length * 0.5 + 0.02);
+      g.add(tl1, tl2);
+
+      g.userData = {
+        width, length,
+        speed: 0.36 + Math.random() * 0.18,
+        baseSpeed: 0,
+        braking: false,
+        brakeTimer: 40 + Math.random() * 90,
+        brakeTimeLeft: 0,
+        lights: [tl1, tl2],
+        crashed: false,
+        vx: 0, vy: 0.08, vz: 0, rvx: 0, rvy: 0, rvz: 0
+      };
+      g.userData.baseSpeed = g.userData.speed;
+      g.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+      return g;
+    }
+
+    function makePerson() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.65, 0.22), new THREE.MeshStandardMaterial({ color: 0x3d6cb9, roughness: 0.9 }));
+      body.position.y = 0.75; g.add(body);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshStandardMaterial({ color: 0xffd2b3, roughness: 0.9 }));
+      head.position.y = 1.22; g.add(head);
+      const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.12), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 1 }));
+      const leg2 = leg1.clone();
+      leg1.position.set(-0.08, 0.26, 0); leg2.position.set(0.08, 0.26, 0);
+      g.add(leg1, leg2);
+      g.userData.walkSpeed = 0.05 + Math.random() * 0.08;
+      g.userData.dir = Math.random() < 0.5 ? 1 : -1;
+      g.userData.side = Math.random() < 0.5 ? -1 : 1;
+      return g;
+    }
+
+    const player = makePlayerCar();
+    scene.add(player);
+
+    let laneIndex = 1;
+    let targetX = laneX[laneIndex];
+    player.position.set(targetX, 0, 5);
+
+    const traffic = [];
+    let nextSpawnZ = -38;
+    const spawnGapMin = 6.2, spawnGapMax = 10.5;
+
+    function scheduleSpawn() { nextSpawnZ -= spawnGapMin + Math.random() * (spawnGapMax - spawnGapMin); }
+
+    function laneBusyAt(z, lane, minDist = 5.8) {
+      for (const v of traffic) {
+        if (Math.abs(v.position.z - z) < minDist && Math.abs(v.position.x - laneX[lane]) < 0.2) return true;
+      }
+      return false;
+    }
+
+    function spawnTraffic(zPos) {
+      const types = ['car', 'truck', 'motor'];
+      const v = makeTrafficVehicle(types[(Math.random() * types.length) | 0]);
+      let lane = (Math.random() * 3) | 0, tries = 0;
+      while (laneBusyAt(zPos, lane) && tries < 12) { lane = (Math.random() * 3) | 0; tries++; }
+      v.position.set(laneX[lane], 0, zPos);
+      scene.add(v);
+      traffic.push(v);
+    }
+
+    for (let i = 0; i < 22; i++) { spawnTraffic(nextSpawnZ); scheduleSpawn(); }
+
+    const people = [];
+    for (let i = 0; i < 32; i++) {
+      const p = makePerson();
+      const side = p.userData.side;
+      p.position.set((side < 0 ? -1 : 1) * (7.2 + Math.random() * 3.2), 0, -20 - Math.random() * 260);
+      scene.add(p);
+      people.push(p);
+    }
+
+    const scoreEl = document.getElementById('score');
+    const finalScoreEl = document.getElementById('finalScore');
+    const gameOverWrap = document.getElementById('gameOver');
+    const restartBtn = document.getElementById('restartBtn');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+
+    let score = 0;
+    let worldSpeed = 1.12;
+    let gameOver = false;
+    let crashing = false;
+    let crashTimer = 0;
+
+    function moveLane(dir) {
+      if (gameOver || crashing) return;
+      laneIndex = Math.max(0, Math.min(2, laneIndex + dir));
+      targetX = laneX[laneIndex];
+    }
+
+    addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') moveLane(-1);
+      if (e.key === 'ArrowRight') moveLane(1);
+    });
+    leftBtn.addEventListener('pointerdown', () => moveLane(-1));
+    rightBtn.addEventListener('pointerdown', () => moveLane(1));
+
+    function hitTest(a, b) {
+      const pw = 1.5, pl = 2.65;
+      const ow = b.userData.width, ol = b.userData.length;
+      return Math.abs(a.position.x - b.position.x) < (pw + ow) * 0.5 - 0.06 &&
+             Math.abs(a.position.z - b.position.z) < (pl + ol) * 0.5 - 0.06;
+    }
+
+    function startCrash(v) {
+      crashing = true;
+      crashTimer = 95;
+      v.userData.crashed = true;
+      v.userData.vx = (v.position.x - player.position.x) * 0.09;
+      v.userData.vy = 0.21;
+      v.userData.vz = 0.08;
+      v.userData.rvx = (Math.random() - 0.5) * 0.42;
+      v.userData.rvy = (Math.random() - 0.5) * 0.36;
+      v.userData.rvz = (Math.random() - 0.5) * 0.42;
+
+      player.userData = {
+        vx: (player.position.x - v.position.x) * 0.1,
+        vy: 0.18,
+        vz: -0.06,
+        rvx: (Math.random() - 0.5) * 0.32,
+        rvy: (Math.random() - 0.5) * 0.28,
+        rvz: (Math.random() - 0.5) * 0.32
+      };
+    }
+
+    function showGameOver() {
+      gameOver = true;
+      crashing = false;
+      finalScoreEl.textContent = Math.floor(score);
+      gameOverWrap.style.display = 'flex';
+    }
+
+    function resetGame() {
+      score = 0;
+      worldSpeed = 1.12;
+      gameOver = false;
+      crashing = false;
+      crashTimer = 0;
+
+      laneIndex = 1;
+      targetX = laneX[laneIndex];
+      player.position.set(targetX, 0, 5);
+      player.rotation.set(0, 0, 0);
+
+      traffic.forEach(v => scene.remove(v));
+      traffic.length = 0;
+
+      nextSpawnZ = -38;
+      for (let i = 0; i < 22; i++) { spawnTraffic(nextSpawnZ); scheduleSpawn(); }
+
+      people.forEach(p => {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        p.userData.side = side;
+        p.userData.dir = Math.random() < 0.5 ? 1 : -1;
+        p.position.set((side < 0 ? -1 : 1) * (7.2 + Math.random() * 3.2), 0, -20 - Math.random() * 260);
+        p.rotation.set(0, 0, 0);
+      });
+
+      scoreEl.textContent = '0';
+      gameOverWrap.style.display = 'none';
+    }
+
+    restartBtn.addEventListener('click', resetGame);
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      player.position.x += (targetX - player.position.x) * 0.18;
+      if (!crashing) player.rotation.z = -(targetX - player.position.x) * 0.11;
+
+      if (!gameOver) {
+        for (const r of roadSegs) { r.position.z += worldSpeed; if (r.position.z > 26) r.position.z -= ROAD_COUNT * ROAD_SEG; }
+        for (const m of marks) { m.position.z += worldSpeed * 1.05; if (m.position.z > 26) m.position.z -= ROAD_COUNT * ROAD_SEG; }
+        for (const s of sides) { s.position.z += worldSpeed * 1.02; if (s.position.z > 26) s.position.z -= ROAD_COUNT * ROAD_SEG; }
+      }
+
+      if (!gameOver && !crashing) {
+        for (const v of traffic) {
+          v.userData.brakeTimer--;
+          if (!v.userData.braking && v.userData.brakeTimer <= 0 && Math.random() < 0.022) {
+            v.userData.braking = true;
+            v.userData.brakeTimeLeft = 22 + Math.random() * 24;
+          }
+
+          if (v.userData.braking) {
+            v.userData.speed += (v.userData.baseSpeed * 0.4 - v.userData.speed) * 0.08;
+            v.userData.brakeTimeLeft--;
+            for (const l of v.userData.lights) setBrakeLight(l, true);
+            if (v.userData.brakeTimeLeft <= 0) {
+              v.userData.braking = false;
+              v.userData.brakeTimer = 40 + Math.random() * 85;
+            }
+          } else {
+            v.userData.speed += (v.userData.baseSpeed - v.userData.speed) * 0.06;
+            for (const l of v.userData.lights) setBrakeLight(l, false);
+          }
+
+          v.position.z += worldSpeed - v.userData.speed;
+
+          if (v.position.z > 22) {
+            v.position.z = nextSpawnZ;
+            let lane = (Math.random() * 3) | 0, tries = 0;
+            while (laneBusyAt(v.position.z, lane) && tries < 12) { lane = (Math.random() * 3) | 0; tries++; }
+            v.position.x = laneX[lane];
+            v.rotation.set(0, 0, 0);
+            v.position.y = 0;
+            v.userData.crashed = false;
+            v.userData.braking = false;
+            v.userData.speed = v.userData.baseSpeed;
+            v.userData.brakeTimer = 40 + Math.random() * 85;
+            for (const l of v.userData.lights) setBrakeLight(l, false);
+            scheduleSpawn();
+          }
+
+          if (hitTest(player, v)) { startCrash(v); break; }
+        }
+
+        for (const p of people) {
+          p.position.z += worldSpeed * (0.85 + Math.random() * 0.03);
+          p.position.x += p.userData.walkSpeed * p.userData.dir * 0.02;
+          const minX = p.userData.side < 0 ? -10.8 : 7.2;
+          const maxX = p.userData.side < 0 ? -7.2 : 10.8;
+          if (p.position.x < minX || p.position.x > maxX) p.userData.dir *= -1;
+          if (p.position.z > 24) {
+            p.userData.side = Math.random() < 0.5 ? -1 : 1;
+            p.position.z = -180 - Math.random() * 160;
+            p.position.x = (p.userData.side < 0 ? -1 : 1) * (7.2 + Math.random() * 3.2);
+            p.userData.dir = Math.random() < 0.5 ? 1 : -1;
+          }
+          p.rotation.y = p.userData.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        }
+      }
+
+      if (crashing) {
+        crashTimer--;
+        if (player.userData) {
+          player.position.x += player.userData.vx;
+          player.position.y += player.userData.vy;
+          player.position.z += player.userData.vz;
+          player.userData.vy -= 0.0105;
+          player.rotation.x += player.userData.rvx;
+          player.rotation.y += player.userData.rvy;
+          player.rotation.z += player.userData.rvz;
+          if (player.position.y < 0) player.position.y = 0;
+        }
+
+        for (const v of traffic) {
+          if (!v.userData.crashed) continue;
+          v.position.x += v.userData.vx;
+          v.position.y += v.userData.vy;
+          v.position.z += v.userData.vz;
+          v.userData.vy -= 0.011;
+          v.rotation.x += v.userData.rvx;
+          v.rotation.y += v.userData.rvy;
+          v.rotation.z += v.userData.rvz;
+          if (v.position.y < 0) v.position.y = 0;
+        }
+
+        if (crashTimer <= 0) showGameOver();
+      }
+
+      if (!gameOver && !crashing) {
+        score += worldSpeed * 0.68;
+        worldSpeed = Math.min(1.45, worldSpeed + 0.00023);
+        scoreEl.textContent = Math.floor(score);
+      }
+
+      camera.position.x += (player.position.x * 0.5 - camera.position.x) * 0.085;
+      camera.position.y += ((crashing ? 6.3 : 5.6) - camera.position.y) * 0.08;
+      camera.position.z += ((crashing ? 12.7 : 11.2) - camera.position.z) * 0.08;
+      camera.lookAt(player.position.x, 0.9, player.position.z - 9);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pastel Elastic Rope Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            background-color: #ffffff;
+            border: 1px solid #ccc;
+        }
+        #menu, #gameover {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+        #menu h1, #gameover h1 {
+            color: #5C6AC4;
+            margin: 0 0 10px 0;
+        }
+        #menu p, #gameover p {
+            color: #666;
+            margin: 10px 0;
+        }
+        button {
+            background-color: #5C6AC4;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #4a5ac4;
+        }
+        #score {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 18px;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div id="score">Score: 0 | High Score: 0</div>
+    <div id="menu">
+        <h1>Pastel Elastic Rope</h1>
+        <p>Drag the ball and release to launch!</p>
+        <button onclick="startGame()">Start Game</button>
+    </div>
+    <div id="gameover" style="display: none;">
+        <h1>Game Over</h1>
+        <p id="finalScore"></p>
+        <button onclick="restartGame()">Restart</button>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const menu = document.getElementById('menu');
+        const gameover = document.getElementById('gameover');
+        const scoreDisplay = document.getElementById('score');
+        const finalScoreDisplay = document.getElementById('finalScore');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let gameState = 'menu'; // 'menu', 'playing', 'gameover'
+        let score = 0;
+        let highScore = localStorage.getItem('pastelElasticRopeHS') || 0;
+        let launchTime = 0;
+
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const maxDistance = 80;
+        const ball = {
+            x: centerX,
+            y: centerY,
+            vx: 0,
+            vy: 0,
+            radius: 12,
+            isDragged: false,
+            isLaunched: false,
+            isReturning: false
+        };
+
+        const targets = [];
+        const obstacles = [
+            { x: 100, y: 100, radius: 20, color: '#FF0033' },
+            { x: canvas.width - 100, y: 100, radius: 20, color: '#FF0033' },
+            { x: centerX, y: canvas.height - 100, radius: 20, color: '#FF0033' }
+        ];
+
+        function initTargets() {
+            for (let i = 0; i < 5; i++) {
+                targets.push({
+                    x: Math.random() * (canvas.width - 50) + 25,
+                    y: Math.random() * (canvas.height - 50) + 25,
+                    radius: 15,
+                    color: `hsl(${Math.random() * 360}, 70%, 85%)`,
+                    vx: (Math.random() - 0.5) * 0.5,
+                    vy: (Math.random() - 0.5) * 0.5
+                });
+            }
+        }
+
+        function update() {
+            if (gameState !== 'playing') return;
+
+            // Update targets
+            targets.forEach(target => {
+                target.x += target.vx;
+                target.y += target.vy;
+                if (target.x < 0 || target.x > canvas.width) target.vx *= -1;
+                if (target.y < 0 || target.y > canvas.height) target.vy *= -1;
+            });
+
+            // Update ball
+            if (ball.isDragged) {
+                // Ball follows finger with max distance constraint
+                let dx = ball.x - centerX;
+                let dy = ball.y - centerY;
+                let distance = Math.hypot(dx, dy);
+                if (distance > maxDistance) {
+                    let angle = Math.atan2(dy, dx);
+                    ball.x = centerX + Math.cos(angle) * maxDistance;
+                    ball.y = centerY + Math.sin(angle) * maxDistance;
+                }
+            } else if (ball.isLaunched) {
+                // Move ball
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+                ball.vx *= 0.99;
+                ball.vy *= 0.99;
+
+                // Wall collision
+                if (ball.x - ball.radius < 0) {
+                    ball.x = ball.radius;
+                    ball.vx = -ball.vx * 0.8;
+                } else if (ball.x + ball.radius > canvas.width) {
+                    ball.x = canvas.width - ball.radius;
+                    ball.vx = -ball.vx * 0.8;
+                }
+                if (ball.y - ball.radius < 0) {
+                    ball.y = ball.radius;
+                    ball.vy = -ball.vy * 0.8;
+                } else if (ball.y + ball.radius > canvas.height) {
+                    ball.y = canvas.height - ball.radius;
+                    ball.vy = -ball.vy * 0.8;
+                }
+
+                // Check launch time
+                if (Date.now() - launchTime > 3500 || Math.hypot(ball.vx, ball.vy) < 0.5) {
+                    ball.isLaunched = false;
+                    ball.isReturning = true;
+                }
+            } else if (ball.isReturning) {
+                // LERP back to center
+                ball.x += (centerX - ball.x) * 0.1;
+                ball.y += (centerY - ball.y) * 0.1;
+                if (Math.hypot(ball.x - centerX, ball.y - centerY) < 1) {
+                    ball.x = centerX;
+                    ball.y = centerY;
+                    ball.vx = 0;
+                    ball.vy = 0;
+                    ball.isReturning = false;
+                }
+            }
+
+            // Collision with targets
+            targets.forEach((target, index) => {
+                if (Math.hypot(ball.x - target.x, ball.y - target.y) < ball.radius + target.radius) {
+                    targets.splice(index, 1);
+                    score++;
+                    // Respawn target
+                    targets.push({
+                        x: Math.random() * (canvas.width - 50) + 25,
+                        y: Math.random() * (canvas.height - 50) + 25,
+                        radius: 15,
+                        color: `hsl(${Math.random() * 360}, 70%, 85%)`,
+                        vx: (Math.random() - 0.5) * 0.5,
+                        vy: (Math.random() - 0.5) * 0.5
+                    });
+                }
+            });
+
+            // Collision with obstacles
+            obstacles.forEach(obstacle => {
+                if (Math.hypot(ball.x - obstacle.x, ball.y - obstacle.y) < ball.radius + obstacle.radius) {
+                    endGame();
+                }
+            });
+
+            scoreDisplay.textContent = `Score: ${score} | High Score: ${highScore}`;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw rope
+            if (ball.isDragged || ball.isLaunched || ball.isReturning) {
+                ctx.strokeStyle = '#ccc';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(ball.x, ball.y);
+                ctx.stroke();
+            }
+
+            // Draw targets
+            targets.forEach(target => {
+                ctx.fillStyle = target.color;
+                ctx.beginPath();
+                ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw obstacles
+            obstacles.forEach(obstacle => {
+                ctx.fillStyle = obstacle.color;
+                ctx.beginPath();
+                ctx.arc(obstacle.x, obstacle.y, obstacle.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw ball
+            ctx.fillStyle = '#5C6AC4';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Draw anchor
+            ctx.fillStyle = '#333';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            gameState = 'playing';
+            menu.style.display = 'none';
+            gameover.style.display = 'none';
+            score = 0;
+            ball.x = centerX;
+            ball.y = centerY;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.isDragged = false;
+            ball.isLaunched = false;
+            ball.isReturning = false;
+            targets.length = 0;
+            initTargets();
+            launchTime = Date.now();
+            gameLoop();
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('pastelElasticRopeHS', highScore);
+            }
+            finalScoreDisplay.textContent = `Final Score: ${score} | High Score: ${highScore}`;
+            gameover.style.display = 'block';
+        }
+
+        function restartGame() {
+            startGame();
+        }
+
+        // Event listeners for drag
+        let isDragging = false;
+        canvas.addEventListener('mousedown', (e) => {
+            if (gameState === 'playing' && !ball.isLaunched && !ball.isReturning) {
+                isDragging = true;
+                ball.isDragged = true;
+            }
+        });
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                ball.x = e.clientX;
+                ball.y = e.clientY;
+            }
+        });
+        canvas.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                ball.isDragged = false;
+                ball.isLaunched = true;
+                ball.vx = (centerX - ball.x) * 0.15;
+                ball.vy = (centerY - ball.y) * 0.15;
+                launchTime = Date.now();
+            }
+        });
+
+        // Touch events
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (gameState === 'playing' && !ball.isLaunched && !ball.isReturning) {
+                isDragging = true;
+                ball.isDragged = true;
+                const touch = e.touches[0];
+                ball.x = touch.clientX;
+                ball.y = touch.clientY;
+            }
+        });
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (isDragging) {
+                const touch = e.touches[0];
+                ball.x = touch.clientX;
+                ball.y = touch.clientY;
+            }
+        });
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            if (isDragging) {
+                isDragging = false;
+                ball.isDragged = false;
+                ball.isLaunched = true;
+                ball.vx = (centerX - ball.x) * 0.15;
+                ball.vy = (centerY - ball.y) * 0.15;
+                launchTime = Date.now();
+            }
+        });
+    </script>
+</body>
+</html>

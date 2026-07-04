@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+  />
+  <title>Stack 3D Minimalist Tower</title>
+  <style>
+    :root {
+      --bg1: #fde7f3;
+      --bg2: #e9f4ff;
+      --bg3: #eefbe9;
+      --text: #1f2a44;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 15% 20%, rgba(255, 187, 222, 0.55), transparent 38%),
+        radial-gradient(circle at 85% 18%, rgba(187, 222, 255, 0.55), transparent 40%),
+        radial-gradient(circle at 52% 82%, rgba(203, 245, 194, 0.55), transparent 42%),
+        linear-gradient(165deg, var(--bg1) 0%, var(--bg2) 52%, var(--bg3) 100%);
+      background-attachment: fixed;
+    }
+
+    #game { position: fixed; inset: 0; }
+
+    #score {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(56px, 24vw, 180px);
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: rgba(31, 42, 68, 0.12);
+      pointer-events: none;
+      z-index: 2;
+      line-height: 1;
+    }
+
+    #hudHigh {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 10px);
+      right: 12px;
+      z-index: 4;
+      font-size: clamp(12px, 3.4vw, 16px);
+      font-weight: 700;
+      color: rgba(31, 42, 68, 0.72);
+      background: rgba(255, 255, 255, 0.45);
+      border: 1px solid rgba(31, 42, 68, 0.08);
+      padding: 6px 10px;
+      border-radius: 10px;
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+      background: rgba(247, 248, 252, 0.8);
+      backdrop-filter: blur(6px);
+      padding: 24px;
+      text-align: center;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .card {
+      width: min(92vw, 420px);
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(31, 42, 68, 0.08);
+      border-radius: 18px;
+      padding: 22px 18px;
+      box-shadow: 0 14px 40px rgba(31, 42, 68, 0.12);
+    }
+
+    h1 { margin: 0 0 8px; font-size: clamp(24px, 7vw, 34px); line-height: 1.15; }
+    p { margin: 8px 0; opacity: 0.9; font-size: clamp(14px, 3.8vw, 17px); }
+
+    .btn {
+      margin-top: 14px;
+      border: 0;
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      color: white;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      box-shadow: 0 8px 22px rgba(118, 75, 162, 0.33);
+    }
+
+    .hint { margin-top: 10px; font-size: 13px; opacity: 0.75; }
+
+    #perfectTag {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%) scale(0.8);
+      opacity: 0;
+      font-size: clamp(18px, 6vw, 34px);
+      font-weight: 800;
+      color: rgba(43, 58, 103, 0.75);
+      z-index: 4;
+      pointer-events: none;
+      transition: 0.2s ease;
+    }
+
+    #perfectTag.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="score">0</div>
+  <div id="hudHigh">High: <span id="hudHighScore">0</span></div>
+  <div id="perfectTag">Perfect!</div>
+
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <h1>Stack 3D<br>Minimalist Tower</h1>
+      <p>Tap sekali di layar untuk menjatuhkan balok.</p>
+       <p>High Score tersimpan otomatis.</p>
+      <button id="startBtn" class="btn">Start Game</button>
+      <div class="hint">Tips: timing presisi untuk “Perfect!”</div>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <h1>Game Over</h1>
+      <p>Skor: <strong id="finalScore">0</strong></p>
+      <p>High Score: <strong id="highScore">0</strong></p>
+      <button id="restartBtn" class="btn">Main Lagi</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+  <script>
+    (() => {
+      const gameEl = document.getElementById("game");
+      const scoreEl = document.getElementById("score");
+      const hudHighScoreEl = document.getElementById("hudHighScore");
+      const startOverlay = document.getElementById("startOverlay");
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      const finalScoreEl = document.getElementById("finalScore");
+      const highScoreEl = document.getElementById("highScore");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+      const perfectTag = document.getElementById("perfectTag");
+
+      let scene, camera, renderer, clock;
+      let state = "idle";
+
+      const BASE_SIZE = 5;
+      const BLOCK_H = 1;
+      const MOVE_SPEED = 5.8;
+      const SPAWN_OFFSET = 9;
+      const PERFECT_TOL = 0.08;
+      const CAMERA_SMOOTH = 0.08;
+
+      let score = 0;
+      let highScore = Number(localStorage.getItem("stack3d_highscore") || 0);
+
+      let tower = [];
+      let activeBlock = null;
+      let fallingPieces = [];
+      let cameraTargetY = 7;
+
+      function saveHighScoreIfNeeded() {
+        if (score > highScore) {
+          highScore = score;
+          localStorage.setItem("stack3d_highscore", String(highScore));
+          hudHighScoreEl.textContent = String(highScore);
+          highScoreEl.textContent = String(highScore);
+        }
+      }
+
+      function initThree() {
+        scene = new THREE.Scene();
+        scene.background = null;
+
+        camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(10, 10, 12);
+        camera.lookAt(0, 0, 0);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        gameEl.innerHTML = "";
+        gameEl.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+        const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+        dir.position.set(8, 14, 10);
+        scene.add(dir);
+
+        clock = new THREE.Clock();
+      }
+
+      function pastelColorByLevel(level) {
+        return new THREE.Color(`hsl(${(340 + level * 8) % 360}, 75%, 72%)`);
+      }
+
+      function createBlock(w, d, y, x = 0, z = 0, color = 0xff7fb2) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, BLOCK_H, d),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.04 })
+        );
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+        return { mesh, w, d, x, y, z };
+      }
+
+      function resetGame() {
+        while (scene.children.length > 0) scene.remove(scene.children[0]);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+        const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+        dir.position.set(8, 14, 10);
+        scene.add(dir);
+
+        tower = [];
+        fallingPieces = [];
+        activeBlock = null;
+        score = 0;
+        scoreEl.textContent = "0";
+
+        const base = createBlock(BASE_SIZE, BASE_SIZE, 0.5, 0, 0, pastelColorByLevel(0));
+        tower.push(base);
+
+        camera.position.set(10, 10, 12);
+        cameraTargetY = 7;
+        spawnNextBlock();
+      }
+
+      function spawnNextBlock() {
+        const top = tower[tower.length - 1];
+        const level = tower.length;
+        const moveAxis = level % 2 === 1 ? "x" : "z";
+
+        let x = top.x, z = top.z;
+        if (moveAxis === "x") x = -SPAWN_OFFSET;
+        else z = -SPAWN_OFFSET;
+
+        const block = createBlock(top.w, top.d, top.y + BLOCK_H, x, z, pastelColorByLevel(level));
+        block.moveAxis = moveAxis;
+        block.dir = 1;
+        block.speed = MOVE_SPEED + Math.min(level * 0.05, 1.8);
+        activeBlock = block;
+      }
+
+      function showPerfect() {
+        perfectTag.classList.add("show");
+        setTimeout(() => perfectTag.classList.remove("show"), 280);
+      }
+
+      function dropActiveBlock() {
+        if (state !== "playing" || !activeBlock) return;
+
+        const top = tower[tower.length - 1];
+        const axis = activeBlock.moveAxis;
+        const size = axis === "x" ? activeBlock.w : activeBlock.d;
+        const delta = axis === "x" ? activeBlock.x - top.x : activeBlock.z - top.z;
+        const overlap = size - Math.abs(delta);
+
+        if (overlap <= 0) {
+          fallingPieces.push({
+            mesh: activeBlock.mesh, vy: 0,
+            vrx: (Math.random() - 0.5) * 0.16,
+            vrz: (Math.random() - 0.5) * 0.16,
+            removeAt: -40
+          });
+          activeBlock = null;
+          endGame();
+          return;
+        }
+
+        if (Math.abs(delta) <= PERFECT_TOL) {
+          if (axis === "x") activeBlock.x = top.x; else activeBlock.z = top.z;
+          activeBlock.mesh.position.set(activeBlock.x, activeBlock.y, activeBlock.z);
+          showPerfect();
+        } else {
+          const oldW = activeBlock.w, oldD = activeBlock.d;
+          const remain = overlap;
+          const cut = size - remain;
+
+          if (axis === "x") { activeBlock.w = remain; activeBlock.x = top.x + delta / 2; }
+          else { activeBlock.d = remain; activeBlock.z = top.z + delta / 2; }
+
+          scene.remove(activeBlock.mesh);
+          const kept = createBlock(activeBlock.w, activeBlock.d, activeBlock.y, activeBlock.x, activeBlock.z, activeBlock.mesh.material.color);
+          kept.moveAxis = activeBlock.moveAxis;
+          activeBlock = kept;
+
+          let cutX = kept.x, cutZ = kept.z;
+          const cutW = axis === "x" ? cut : oldW;
+          const cutD = axis === "z" ? cut : oldD;
+
+          if (axis === "x") cutX = kept.x + (remain / 2 + cut / 2) * Math.sign(delta);
+          else cutZ = kept.z + (remain / 2 + cut / 2) * Math.sign(delta);
+
+          const cutMeshObj = createBlock(cutW, cutD, kept.y, cutX, cutZ, kept.mesh.material.color);
+          fallingPieces.push({
+            mesh: cutMeshObj.mesh, vy: 0,
+            vrx: (Math.random() - 0.5) * 0.2,
+            vrz: (Math.random() - 0.5) * 0.2,
+            removeAt: -30
+          });
+        }
+
+        tower.push(activeBlock);
+        score = tower.length - 1;
+        scoreEl.textContent = String(score);
+        saveHighScoreIfNeeded(); // realtime update high score
+        activeBlock = null;
+        cameraTargetY = tower[tower.length - 1].y + 6;
+        spawnNextBlock();
+      }
+
+      function endGame() {
+        state = "gameover";
+        saveHighScoreIfNeeded();
+        finalScoreEl.textContent = String(score);
+        highScoreEl.textContent = String(highScore);
+        gameOverOverlay.classList.remove("hidden");
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+
+        if (state === "playing" && activeBlock) {
+          const b = activeBlock;
+          const top = tower[tower.length - 1];
+          const range = 7;
+
+          if (b.moveAxis === "x") {
+            b.x += b.dir * b.speed * dt;
+            if (b.x > top.x + range) { b.x = top.x + range; b.dir = -1; }
+            if (b.x < top.x - range) { b.x = top.x - range; b.dir = 1; }
+          } else {
+            b.z += b.dir * b.speed * dt;
+            if (b.z > top.z + range) { b.z = top.z + range; b.dir = -1; }
+            if (b.z < top.z - range) { b.z = top.z - range; b.dir = 1; }
+          }
+          b.mesh.position.set(b.x, b.y, b.z);
+        }
+
+        for (let i = fallingPieces.length - 1; i >= 0; i--) {
+          const p = fallingPieces[i];
+          p.vy -= 20 * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.rotation.x += p.vrx;
+          p.mesh.rotation.z += p.vrz;
+          if (p.mesh.position.y < p.removeAt) {
+            scene.remove(p.mesh);
+            fallingPieces.splice(i, 1);
+          }
+        }
+
+        camera.position.y += (cameraTargetY - camera.position.y) * CAMERA_SMOOTH;
+        camera.lookAt(0, camera.position.y - 4.5, 0);
+
+        renderer.render(scene, camera);
+      }
+
+      function startGame() {
+        startOverlay.classList.add("hidden");
+        gameOverOverlay.classList.add("hidden");
+        resetGame();
+        state = "playing";
+      }
+
+      function onTap() {
+        if (state === "playing") dropActiveBlock();
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      document.addEventListener("pointerdown", onTap, { passive: true });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      hudHighScoreEl.textContent = String(highScore);
+      highScoreEl.textContent = String(highScore);
+      initThree();
+      animate();
+    })();
+  </script>
+</body>
+</html>

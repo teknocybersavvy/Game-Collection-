@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flappy Neko: Coin Rain</title>
+    <style>
+            /* --- Tampilan Loading Screen --- */
+        #loadingLayer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #1a1a2e; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 500;
+            transition: opacity 0.8s ease, visibility 0.8s;
+        }
+        .loading-logo { 
+            font-size: 32px; font-weight: 900; color: #ff9900; 
+            margin-bottom: 20px; text-shadow: 0 0 15px rgba(255, 153, 0, 0.5);
+        }
+        .bar-container { 
+            width: 240px; height: 12px; background: #333; 
+            border-radius: 6px; border: 2px solid #555; overflow: hidden; 
+        }
+        #progressBar { 
+            width: 0%; height: 100%; background: #ff9900; 
+            transition: width 0.1s linear; 
+        }
+        
+        body { margin: 0; overflow: hidden; background: #4ec0ca; font-family: 'Segoe UI', sans-serif; touch-action: none; }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        .btn-reset {
+            position: absolute; top: 10px; right: 10px; z-index: 250;
+            background: rgba(255, 0, 0, 0.4); color: white; border: none;
+            padding: 5px 8px; border-radius: 5px; font-size: 9px; cursor: pointer;
+        }
+
+        .layar { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            z-index: 100; text-align: center; color: white;
+        }
+        
+        #menuUtama { background: rgba(0,0,0,0.7); }
+        #menuToko { background: #1a1a2e; display: none; }
+        #menuKalah { background: rgba(0,0,0,0.85); display: none; }
+
+        .preview-container {
+            width: 180px; height: 120px;
+            background: rgba(255,255,255,0.1);
+            border: 2px dashed rgba(255,255,255,0.5);
+            border-radius: 15px; margin-bottom: 15px;
+            overflow: hidden; position: relative;
+        }
+        #prevCanvas { width: 100%; height: 100%; display: block; }
+
+        .tombol { 
+            padding: 12px; background: #ff9900; border: none; color: white; 
+            border-radius: 10px; font-size: 16px; font-weight: bold; 
+            cursor: pointer; margin: 5px; width: 180px; box-shadow: 0 4px #b36b00;
+        }
+        
+        .tab-parent { display: flex; gap: 8px; margin-bottom: 10px; }
+        .tab-btn { padding: 8px 12px; background: #16213e; border: none; color: white; border-radius: 8px; font-size: 11px; }
+        .tab-active { background: #e94560; border-bottom: 2px solid white; }
+
+        #listContent { 
+            display: block; max-height: 30vh; overflow-y: auto; width: 85%; 
+            padding: 10px; background: rgba(0,0,0,0.5); border-radius: 15px; 
+        }
+        
+        .item-toko { 
+            background: rgba(255,255,255,0.08); padding: 10px; 
+            border-radius: 10px; display: flex; justify-content: space-between; 
+            align-items: center; margin-bottom: 6px;
+        }
+        .item-selected { border: 1px solid #ff9900; background: rgba(255,153,0,0.2); }
+        
+        #hud { position: absolute; top: 15px; left: 15px; z-index: 50; color: white; font-weight: bold; font-size: 12px; pointer-events: none; }
+    </style>
+</head>
+<div id="loadingLayer">
+    <div class="loading-logo">FLAPPY NEKO</div>
+    <div class="bar-container">
+        <div id="progressBar"></div>
+    </div>
+</div>
+
+<body>
+
+<button class="btn-reset" onclick="resetData()">RESET</button>
+
+<div id="hud">🏆 HS: <span id="skorTop">0</span> | 💰 <span id="koinTotal">0</span> | ⭐ <span id="skorSkrg">0</span></div>
+
+<div id="menuUtama" class="layar">
+    <h1 style="color:#ff9900; margin:0">FLAPPY NEKO</h1>
+    <p>SCORE TERTINGGI MU: <span id="txtHS">0</span></p>
+    <button class="tombol" onclick="initAudio(); mulaiGame()">MULAI</button>
+    <button class="tombol" style="background:#3498db; box-shadow:0 4px #2980b9" onclick="bukaToko()">TOKO</button>
+</div>
+
+<div id="menuToko" class="layar">
+    <div class="preview-container">
+        <canvas id="prevCanvas"></canvas>
+    </div>
+    <div class="tab-parent">
+        <button id="btnTabSkin" class="tab-btn tab-active" onclick="switchTab('skin')">SKIN</button>
+        <button id="btnTabMap" class="tab-btn" onclick="switchTab('map')">TEMA</button>
+    </div>
+    <div id="listContent" ontouchstart="event.stopPropagation()"></div>
+    <button class="tombol" style="background:#e74c3c; width:100px; font-size:12px;" onclick="tutupToko()">TUTUP</button>
+</div>
+
+<div id="menuKalah" class="layar">
+    <h1 style="color:#ff4d4d">NABRAK!</h1>
+    <button class="tombol" onclick="keMenuUtama()">MENU</button>
+</div>
+
+<canvas id="gc"></canvas>
+
+<script>
+// --- Fungsi Loading Screen "Anti-Macet" ---
+window.onload = function() {
+    const bar = document.getElementById('progressBar');
+    const layer = document.getElementById('loadingLayer');
+    
+    // Waktu loading acak antara 2 sampai 5 detik
+    const durasiTotal = Math.floor(Math.random() * 3000) + 2000;
+    let progressSaatIni = 0;
+    const intervalWaktu = 50; // Update setiap 50ms
+    const penambahan = (100 / (durasiTotal / intervalWaktu));
+
+    const intervalLoading = setInterval(() => {
+        progressSaatIni += penambahan;
+        
+        if (progressSaatIni >= 100) {
+            progressSaatIni = 100;
+            bar.style.width = '100%';
+            clearInterval(intervalLoading); // Stop hitungan
+
+            // Hilangkan layar setelah bar penuh
+            setTimeout(() => {
+                layer.style.opacity = '0';
+                setTimeout(() => { 
+                    layer.style.visibility = 'hidden'; 
+                }, 800);
+            }, 200);
+        } else {
+            bar.style.width = progressSaatIni + '%';
+        }
+    }, intervalWaktu);
+};
+
+const cvs = document.getElementById('gc');
+const ctx = cvs.getContext('2d');
+const pCvs = document.getElementById('prevCanvas');
+const pCtx = pCvs.getContext('2d');
+
+function resize() {
+    cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+    pCvs.width = 180; pCvs.height = 120;
+}
+window.onresize = resize; resize();
+
+const STORAGE_KEY = "NEKO_V5_SAVE";
+let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+    hs: 0, coin: 0, skins: ['ori'], maps: ['classic'], p_skin: 'ori', p_map: 'classic'
+};
+
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+function resetData() { if(confirm("Hapus semua progress?")) { localStorage.removeItem(STORAGE_KEY); location.reload(); } }
+
+const shopSkins = {
+    ori: { n: "Oranye", c: "#FF9800", p: 0 },
+    merah: { n: "Merah", c: "#ff4d4d", p: 50 },
+    biru: { n: "Biru", c: "#3498db", p: 50 },
+    ninja: { n: "Ninja", c: "#1a1a1a", p: 200 },
+    gold: { n: "Emas", c: "#FFD700", p: 500 },
+    god: { n: "Dewa", c: "#ffffff", p: 2000 }
+};
+
+const shopMaps = {
+    classic: { n: "Klasik", bg: "#4ec0ca", p_c: "#73bf2e", p: 0, type: 'plain' },
+    candy: { n: "Permen", bg: "#ff9ff3", p_c: "#ffffff", p: 250, type: 'candy' },
+    food: { n: "Astor", bg: "#fce38a", p_c: "#795548", p: 300, type: 'food' },
+    halloween: { n: "Halloween", bg: "#2d132c", p_c: "#d9430c", p: 400, type: 'spooky' },
+    forest: { n: "Hutan", bg: "#2ecc71", p_c: "#8b4513", p: 150, type: 'forest' },
+    space: { n: "Luar Angkasa", bg: "#1a1a2e", p_c: "#7f8c8d", p: 500, type: 'space' }
+};
+
+let tempSkin = data.p_skin, tempMap = data.p_map;
+let isPlay = false, currentTab = 'skin', score = 0, frame = 0;
+let neko = { x: 50, y: 300, w: 35, h: 35, v: 0 };
+let pipes = [], coins = [];
+
+function drawDecor(c, type, w, h) {
+    if(type === 'candy') {
+        c.fillStyle = "rgba(255,255,255,0.4)"; 
+        for(let i=0; i<6; i++) { c.beginPath(); c.arc((i*110)%w, (i*160)%h, 15, 0, 7); c.fill(); }
+    } else if(type === 'spooky') {
+        c.fillStyle = "rgba(255,255,255,0.1)"; 
+        for(let i=0; i<3; i++) { 
+            let x = (i*200)%w;
+            c.beginPath(); c.arc(x, h-80, 20, 0, 7); c.fill(); 
+            c.fillRect(x-20, h-80, 40, 30);
+        }
+        c.fillStyle = "#e67e22"; 
+        for(let i=0; i<2; i++) { c.beginPath(); c.arc((i*300+100)%w, h-30, 20, 0, 7); c.fill(); }
+    } else if(type === 'forest') {
+        c.fillStyle = "#1e8449";
+        for(let i=0; i<6; i++) { 
+            let x = (i*130)%w;
+            c.beginPath(); c.moveTo(x, h); c.lineTo(x+40, h-80); c.lineTo(x+80, h); c.fill(); 
+        }
+    } else if(type === 'space') {
+        c.fillStyle = "white";
+        for(let i=0; i<30; i++) { 
+            let size = Math.random()*2;
+            c.fillRect((i*77)%w, (i*123)%h, size, size); 
+        }
+    }
+}
+
+function drawPipa(c, m, x, y, w, h) {
+    c.fillStyle = m.p_c;
+    c.fillRect(x, y, w, h);
+    if(m.type === 'candy') {
+        c.strokeStyle = "#ff4d4d"; c.lineWidth = 6;
+        for(let i=0; i<h; i+=30) { c.beginPath(); c.moveTo(x, y+i); c.lineTo(x+w, y+i+15); c.stroke(); }
+    } else if(m.type === 'food') {
+        c.strokeStyle = "#5d4037"; c.lineWidth = 5;
+        for(let i=0; i<h; i+=25) { c.beginPath(); c.moveTo(x, y+i); c.lineTo(x+w, y+i+10); c.stroke(); }
+    }
+}
+
+function updatePreview() {
+    let m = shopMaps[tempMap];
+    pCtx.fillStyle = m.bg; pCtx.fillRect(0,0,180,120);
+    drawDecor(pCtx, m.type, 180, 120);
+    drawPipa(pCtx, m, 130, 0, 30, 40);
+    drawPipa(pCtx, m, 130, 80, 30, 40);
+    pCtx.fillStyle = shopSkins[tempSkin].c;
+    pCtx.fillRect(30, 45, 35, 35);
+    pCtx.fillStyle = "white"; pCtx.fillRect(52, 53, 8, 8);
+    pCtx.fillStyle = "black"; pCtx.fillRect(56, 56, 4, 4);
+}
+
+function renderShop() {
+    let list = document.getElementById('listContent');
+    list.innerHTML = '';
+    let items = currentTab === 'skin' ? shopSkins : shopMaps;
+    updatePreview();
+    for(let id in items) {
+        let isOwned = currentTab === 'skin' ? data.skins.includes(id) : data.maps.includes(id);
+        let isActive = currentTab === 'skin' ? data.p_skin === id : data.p_map === id;
+        let selected = (currentTab === 'skin' ? tempSkin === id : tempMap === id) ? 'item-selected' : '';
+        let btnTxt = isOwned ? (isActive ? "DIPAKAI" : "PAKAI") : "💰 " + items[id].p;
+        list.innerHTML += `<div class="item-toko ${selected}" onclick="setTemp('${id}')">
+            <span>${items[id].n}</span>
+            <button class="tombol" style="width:70px; margin:0; padding:5px; font-size:10px;" onclick="buyItem(event, '${id}')">${btnTxt}</button>
+        </div>`;
+    }
+}
+
+function setTemp(id) { if(currentTab === 'skin') tempSkin = id; else tempMap = id; renderShop(); }
+function buyItem(e, id) {
+    e.stopPropagation();
+    let items = currentTab === 'skin' ? shopSkins : shopMaps;
+    let owned = currentTab === 'skin' ? data.skins : data.maps;
+    if(owned.includes(id)) { if(currentTab === 'skin') data.p_skin = id; else data.p_map = id; }
+    else if(data.coin >= items[id].p) { data.coin -= items[id].p; owned.push(id); if(currentTab === 'skin') data.p_skin = id; else data.p_map = id; }
+    tempSkin = data.p_skin; tempMap = data.p_map; save(); renderShop();
+}
+
+function switchTab(t) { currentTab = t; renderShop(); }
+function bukaToko() { document.getElementById('menuUtama').style.display='none'; document.getElementById('menuToko').style.display='flex'; renderShop(); }
+function tutupToko() { document.getElementById('menuToko').style.display='none'; document.getElementById('menuUtama').style.display='flex'; }
+
+function mulaiGame() { 
+    document.getElementById('menuUtama').style.display='none'; 
+    isPlay=true; score=0; frame=0; neko.y=cvs.height/2; neko.v=0; pipes=[]; coins=[]; 
+    document.getElementById('skorSkrg').innerText = "0";
+}
+
+function keMenuUtama() { 
+    document.getElementById('menuKalah').style.display='none'; 
+    document.getElementById('menuUtama').style.display='flex'; 
+    document.getElementById('txtHS').innerText = data.hs; 
+    document.getElementById('skorTop').innerText = data.hs; 
+    document.getElementById('koinTotal').innerText = data.coin; 
+}
+
+window.addEventListener('touchstart', (e) => { 
+    if(isPlay) neko.v = -8; 
+    if(e.target.tagName !== 'BUTTON' && e.target.id !== 'listContent') e.preventDefault(); 
+}, {passive: false});
+
+function draw() {
+    let m = shopMaps[data.p_map];
+    ctx.fillStyle = m.bg; ctx.fillRect(0,0,cvs.width,cvs.height);
+    drawDecor(ctx, m.type, cvs.width, cvs.height);
+
+    if(isPlay) {
+        neko.v += 0.45; neko.y += neko.v;
+        if(neko.y + neko.h > cvs.height || neko.y < 0) { gameOver(); }
+
+        if(frame++ % 95 === 0) {
+            let h = Math.random() * (cvs.height - 350) + 100;
+            pipes.push({ x: cvs.width, h: h, pass: false });
+            for(let i=0; i<3; i++) { coins.push({ x: cvs.width + 150 + (i*40), y: h + 100, ok: true }); }
+        }
+
+        pipes.forEach(p => {
+            p.x -= 3.8;
+            drawPipa(ctx, m, p.x, 0, 70, p.h);
+            drawPipa(ctx, m, p.x, p.h + 220, 70, cvs.height);
+            if(neko.x < p.x + 70 && neko.x + neko.w > p.x && (neko.y < p.h || neko.y + neko.h > p.h + 220)) { gameOver(); }
+            if(!p.pass && p.x + 70 < neko.x) { 
+                p.pass = true; score++; 
+                document.getElementById('skorSkrg').innerText = score;
+                if(score > data.hs) { data.hs = score; document.getElementById('skorTop').innerText = data.hs; save(); }
+            }
+        });
+
+        coins.forEach(c => {
+            c.x -= 3.8; if(c.ok) {
+                ctx.fillStyle = "#FFD700"; ctx.beginPath(); ctx.arc(c.x, c.y, 10, 0, 7); ctx.fill();
+                ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.arc(c.x-3, c.y-3, 3, 0, 7); ctx.fill();
+                if(Math.abs(neko.x - c.x) < 30 && Math.abs(neko.y - c.y) < 30) { c.ok = false; data.coin++; save(); document.getElementById('koinTotal').innerText = data.coin; }
+            }
+        });
+        pipes = pipes.filter(p => p.x > -100); coins = coins.filter(c => c.x > -50);
+    }
+
+    let s = shopSkins[data.p_skin];
+    ctx.fillStyle = s.c; ctx.fillRect(neko.x, neko.y, neko.w, neko.h);
+    ctx.fillStyle = "white"; ctx.fillRect(neko.x+22, neko.y+6, 10, 10);
+    ctx.fillStyle = "black"; ctx.fillRect(neko.x+26, neko.y+9, 4, 4);
+    requestAnimationFrame(draw);
+}
+
+function gameOver() {
+    if(!isPlay) return;
+    isPlay = false;
+    playGameOverSound(); // PANGGIL SUARA TETETEW
+    if(score > data.hs) data.hs = score;
+    save();
+    document.getElementById('menuKalah').style.display = 'flex';
+}
+
+// ==========================================
+// MUSICAL ENGINE
+// ==========================================
+let audioCtx;
+function initAudio() {
+    if(audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    playNekoBGM();
+}
+
+// SUARA KALAH: TETET TETETETEW
+function playGameOverSound() {
+    const now = audioCtx.currentTime;
+    // Nada menurun yang terdengar kecewa
+    const notes = [
+        {f: 330, d: 0.2}, // Te
+        {f: 293, d: 0.2}, // tet
+        {f: 261, d: 0.2}, // Te
+        {f: 220, d: 0.2}, // te
+        {f: 196, d: 0.2}, // te
+        {f: 164, d: 0.5}  // teeeew (nada rendah panjang)
+    ];
+    
+    notes.forEach((n, i) => {
+        const start = now + (i * 0.15);
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(n.f, start);
+        osc.frequency.exponentialRampToValueAtTime(n.f * 0.8, start + n.d); // Efek melayu/turun
+        gain.gain.setValueAtTime(3.09, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + n.d);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + n.d);
+    });
+}
+
+function playNekoBGM() {
+    const tempo = 160;
+    const noteLen = 60 / tempo / 2;
+    const scale = [349.23, 392.00, 440.00, 466.16, 523.25, 587.33, 659.25, 698.46];
+    let step = 0;
+    setInterval(() => {
+        if(!isPlay) return;
+        if(step % 1 === 0) { createTone(scale[Math.floor(Math.random()*scale.length)], "triangle", 0.08, 0.15); }
+        if(step % 4 === 0) { createTone(scale[Math.floor(Math.random()*2)]/2, "sine", 0.15, 0.3); }
+        if(step % 2 === 0) { createTone(60, "square", 0.05, 0.1); } else { createTone(1200, "square", 0.02, 0.04); }
+        step++;
+    }, noteLen * 1000);
+}
+
+function createTone(freq, type, vol, duration) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    const MASTER_VOLUME = 10.0; // Tambahkan ini di atas
+gain.gain.setValueAtTime(vol * MASTER_VOLUME, audioCtx.currentTime); // Ubah baris ini
+
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+document.getElementById('txtHS').innerText = data.hs;
+document.getElementById('skorTop').innerText = data.hs;
+document.getElementById('koinTotal').innerText = data.coin;
+draw();
+</script>
+</body>
+</html>

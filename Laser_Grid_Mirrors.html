@@ -1,0 +1,1305 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>LASER MIRROR</title>
+    <style>
+        /* CSS Reset & Pengaturan Mobile */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #111111;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #ffffff;
+        }
+
+        /* Menu Utama */
+        #menu-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #111111; /* Satu warna solid sesuai instruksi */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            transition: opacity 0.7s ease;
+        }
+
+        .title {
+            font-size: 3.2rem;
+            font-weight: 900;
+            letter-spacing: 0.4rem;
+            margin-bottom: 3.5rem;
+            color: #ffffff;
+            text-align: center;
+            font-family: monospace, sans-serif;
+            line-height: 1.2;
+        }
+
+        .start-btn {
+            background-color: transparent;
+            border: 2px solid #ffffff;
+            color: #ffffff;
+            font-size: 1.4rem;
+            font-weight: bold;
+            padding: 1.1rem 3.2rem;
+            border-radius: 4px;
+            cursor: pointer;
+            letter-spacing: 0.2rem;
+            transition: background-color 0.2s, transform 0.1s;
+            outline: none;
+            font-family: monospace, sans-serif;
+        }
+
+        .start-btn:active {
+            background-color: #ffffff;
+            color: #111111;
+            transform: scale(0.95);
+        }
+
+        /* Layar Permainan */
+        #game-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            opacity: 0;
+            transition: opacity 0.7s ease;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Overlay UI (Menang / Kalah) */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 5;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        .overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .panel {
+            background-color: #1a1a1a;
+            border: 1px solid #333333;
+            border-radius: 8px;
+            padding: 2.5rem 2rem;
+            text-align: center;
+            width: 85%;
+            max-width: 380px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+            transform: scale(0.9);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .overlay.active .panel {
+            transform: scale(1);
+        }
+
+        .panel-title {
+            font-size: 1.8rem;
+            font-weight: 800;
+            margin-bottom: 0.6rem;
+            letter-spacing: 0.1rem;
+            font-family: monospace, sans-serif;
+        }
+
+        .panel-subtitle {
+            font-size: 0.95rem;
+            color: #aaaaaa;
+            margin-bottom: 2rem;
+            font-family: monospace, sans-serif;
+            line-height: 1.5;
+        }
+
+        .panel-btn {
+            background-color: #ffffff;
+            color: #111111;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: bold;
+            padding: 1rem 2rem;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            letter-spacing: 0.1rem;
+            transition: transform 0.1s, background-color 0.2s;
+            font-family: monospace, sans-serif;
+        }
+
+        .panel-btn:active {
+            transform: scale(0.95);
+            background-color: #dddddd;
+        }
+
+        .win-text { color: #38bdf8; }
+        .lose-text { color: #f87171; }
+
+        /* HUD Atas */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 24px;
+            pointer-events: none;
+            z-index: 2;
+            font-family: monospace, sans-serif;
+        }
+
+        .hud-item {
+            background-color: rgba(26, 26, 26, 0.85);
+            border: 1px solid #333333;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            letter-spacing: 0.05rem;
+        }
+
+        .hud-label {
+            color: #888888;
+        }
+
+        .hud-val {
+            font-weight: bold;
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- SCREEN MENU UTAMA -->
+    <div id="menu-screen">
+        <h1 class="title">LASER<br>MIRROR</h1>
+        <button class="start-btn" id="start-btn">▶ START</button>
+    </div>
+
+    <!-- SCREEN PERMAINAN -->
+    <div id="game-screen">
+        <div id="hud">
+            <div class="hud-item">
+                <span class="hud-label">LEVEL</span> <span id="hud-level" class="hud-val">1</span>
+            </div>
+            <div class="hud-item">
+                <span class="hud-label">BEST</span> <span id="hud-best" class="hud-val">1</span>
+            </div>
+        </div>
+        <canvas id="game-canvas"></canvas>
+    </div>
+
+    <!-- OVERLAY MENANG -->
+    <div id="win-overlay" class="overlay">
+        <div class="panel">
+            <div class="panel-title win-text" id="win-title">LEVEL COMPLETE</div>
+            <div class="panel-subtitle" id="win-subtitle">Level 1 cleared!</div>
+            <button class="panel-btn" id="next-btn">NEXT LEVEL</button>
+        </div>
+    </div>
+
+    <!-- OVERLAY KALAH -->
+    <div id="lose-overlay" class="overlay">
+        <div class="panel">
+            <div class="panel-title lose-text">GAME OVER</div>
+            <div class="panel-subtitle">Hardcore Mode:<br>Progres kembali ke Level 1</div>
+            <button class="panel-btn" id="retry-btn">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        // --- SYNTHESIZED AUDIO ENGINE (Web Audio API) ---
+        class AudioEngine {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playClick() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(500, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(850, this.ctx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.08);
+            }
+
+            playRotate() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+                gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.05);
+            }
+
+            playWin() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // Chord C Major
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                    gain.gain.setValueAtTime(0.12, now + idx * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.005, now + idx * 0.08 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.08);
+                    osc.stop(now + idx * 0.08 + 0.25);
+                });
+            }
+
+            playLose() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const notes = [293.66, 277.18, 261.63, 220.00]; // Melodi menurun sedih
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+                    gain.gain.setValueAtTime(0.08, now + idx * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.005, now + idx * 0.12 + 0.35);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.12);
+                    osc.stop(now + idx * 0.12 + 0.35);
+                });
+            }
+        }
+
+        const sfx = new AudioEngine();
+
+        // --- SISTEM LOCAL STORAGE & DATA PROGRES ---
+        const STORAGE_KEY = 'lasermirror_hardcore_save';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-laser-mirror';
+        
+        let saveState = {
+            currentLevel: 1,
+            bestLevel: 1,
+            totalWins: 0,
+            totalLosses: 0
+        };
+
+        function loadProgress() {
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY + '_' + appId);
+                if (stored) {
+                    saveState = JSON.parse(stored);
+                }
+            } catch (e) {
+                console.error("Gagal memuat progres permainan", e);
+            }
+        }
+
+        function saveProgress() {
+            try {
+                localStorage.setItem(STORAGE_KEY + '_' + appId, JSON.stringify(saveState));
+            } catch (e) {
+                console.error("Gagal menyimpan progres permainan", e);
+            }
+        }
+
+        function handleLoss() {
+            saveState.totalLosses++;
+            saveState.currentLevel = 1; // RESET progres ke Level 1 karena mode Hardcore
+            saveProgress();
+        }
+
+        function handleWin() {
+            saveState.totalWins++;
+            if (saveState.currentLevel > saveState.bestLevel) {
+                saveState.bestLevel = saveState.currentLevel;
+            }
+            saveProgress();
+        }
+
+        // --- GAMEPLAY ENGINE ---
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = {
+            level: 1,
+acakKristalSejakLevelSatutrue:[],
+            mirrors: [],
+            emitters: [],
+            targets: [],
+            walls: [],
+            blackholes: [],
+            selectedMirror: null,
+            isDragging: false,
+            dragStartAngle: 0,
+            mirrorStartAngle: 0,
+            laserPaths: [],
+            particles: [],
+            isGameOver: false,
+            isLevelComplete: false,
+            gridSize: 8, // Grid internal 8x8 virtual
+            cellSize: 0,
+            offsetX: 0,
+            offsetY: 0,
+            pulseAnim: 0,
+            blackholeRotation: 0
+        };
+
+        // Mengatur ulang ukuran canvas agar pas dengan layar Android (Mobile Portrait)
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.scale(dpr, dpr);
+
+            const padding = 20;
+            const topPadding = 90;
+            const bottomPadding = 40;
+            const availableWidth = window.innerWidth - (padding * 2);
+            const availableHeight = window.innerHeight - topPadding - bottomPadding;
+            
+            // Buat area grid persegi sempurna
+            const arenaSize = Math.min(availableWidth, availableHeight);
+            
+            gameState.cellSize = arenaSize / gameState.gridSize;
+            gameState.offsetX = (window.innerWidth - arenaSize) / 2;
+            gameState.offsetY = topPadding + (availableHeight - arenaSize) / 2;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // --- PEMBUATAN LEVEL PROSEDURAL (GARANSI DAPAT DISELESAIKAN) ---
+        // Mencari sel grid kosong untuk meletakkan rintangan tanpa mengganggu jalur solusi
+        function getUnusedCells(pathCells) {
+            const list = [];
+            for (let x = 1; x < gameState.gridSize - 1; x++) {
+                for (let y = 1; y < gameState.gridSize - 1; y++) {
+                    // Cek apakah koordinat ini dipakai oleh komponen game atau jalur laser solusi
+                    const isUsed = pathCells.some(c => c.x === x && c.y === y);
+                    if (!isUsed) {
+                        list.push({ x, y });
+                    }
+                }
+            }
+            return list;
+        }
+
+        // Fungsi mencocokkan arah pantulan cermin siku-siku (90 derajat)
+        function getMirrorAngleForTurn(inX, inY, outX, outY) {
+            if ((inX === 1 && outY === 1) || (inX === -1 && outY === -1) || (inY === 1 && outX === 1) || (inY === -1 && outX === -1)) {
+                return Math.PI / 4; // 45 derajat
+            }
+            return (3 * Math.PI) / 4; // 135 derajat
+        }
+
+        function generateLevel(levelNum) {
+            gameState.level = levelNum;
+            gameState.mirrors = [];
+            gameState.emitters = [];
+            gameState.targets = [];
+            gameState.walls = [];
+            gameState.blackholes = [];
+            gameState.particles = [];
+            gameState.selectedMirror = null;
+            gameState.isGameOver = false;
+            gameState.isLevelComplete = false;
+            
+            document.getElementById('hud-level').innerText = levelNum;
+            document.getElementById('hud-best').innerText = saveState.bestLevel;
+
+            // Parameter kesulitan berdasarkan progres level
+            let numEmitters = (levelNum >= 61) ? 2 : 1;
+            let numMirrors = 2;
+            if (levelNum >= 11 && levelNum <= 25) numMirrors = 3;
+            else if (levelNum >= 26 && levelNum <= 40) numMirrors = 3;
+            else if (levelNum >= 41 && levelNum <= 80) numMirrors = 4;
+            else if (levelNum >= 81) numMirrors = 5;
+
+            let numTargets = 1;
+            if (levelNum >= 11 && levelNum <= 40) numTargets = 2;
+            else if (levelNum >= 41) numTargets = 3;
+
+            let numWalls = 0;
+            if (levelNum >= 26 && levelNum <= 40) numWalls = 2;
+            else if (levelNum >= 41 && levelNum <= 80) numWalls = 3;
+            else if (levelNum >= 81) numWalls = 4;
+
+            let numBlackHoles = 0;
+            if (levelNum >= 41 && levelNum <= 60) numBlackHoles = 1;
+            else if (levelNum >= 61 && levelNum <= 80) numBlackHoles = 2;
+            else if (levelNum >= 81) numBlackHoles = 2;
+
+            // Kumpulan sel yang tidak boleh ditimpa rintangan
+            const solutionPathCells = [];
+
+            // 1. Tentukan posisi Emitter di pinggir grid
+            const emitterConfigs = [
+                { x: 0, y: 2, dirX: 1, dirY: 0 },   // Kiri nembak ke Kanan
+                { x: 5, y: 0, dirX: 0, dirY: 1 },   // Atas nembak ke Bawah
+                { x: 7, y: 5, dirX: -1, dirY: 0 },  // Kanan nembak ke Kiri
+                { x: 2, y: 7, dirX: 0, dirY: -1 }   // Bawah nembak ke Atas
+            ];
+
+            for (let e = 0; e < numEmitters; e++) {
+                const config = emitterConfigs[e % emitterConfigs.length];
+                gameState.emitters.push({
+                    x: config.x,
+                    y: config.y,
+                    dirX: config.dirX,
+                    dirY: config.dirY
+                });
+                solutionPathCells.push({ x: config.x, y: config.y });
+            }
+
+            // 2. Buat simulasi jalur sukses untuk meletakkan Cermin & Target
+            // Agar dijamin bisa diselesaikan, kita bangun letak cermin & target sepanjang jalan pantulan laser fiktif
+            gameState.emitters.forEach((emitter, index) => {
+                let currentX = emitter.x;
+                let currentY = emitter.y;
+                let dirX = emitter.dirX;
+                let dirY = emitter.dirY;
+
+                // Hitung langkah fiktif
+                let steps = 0;
+                let currentMirrorsPlaced = 0;
+                const maxSteps = 10;
+
+                while (steps < maxSteps) {
+                    steps++;
+                    currentX += dirX;
+                    currentY += dirY;
+
+                    // Batas area bermain internal (1-6)
+                    if (currentX < 1 || currentX > 6 || currentY < 1 || currentY > 6) {
+                        // Letakkan target di ujung jalur pemantulan laser
+                        if (gameState.targets.length < numTargets) {
+                            gameState.targets.push({ x: currentX - dirX, y: currentY - dirY, hit: false });
+                        }
+                        break;
+                    }
+
+                    solutionPathCells.push({ x: currentX, y: currentY });
+
+                    // Secara acak, belokkan laser dengan meletakkan Cermin
+                    if (currentMirrorsPlaced < Math.ceil(numMirrors / numEmitters) && Math.random() < 0.4 && steps > 1) {
+                        const turns = [
+                            { dx: -dirY, dy: dirX },  // Putar Kiri
+                            { dx: dirY, dy: -dirX }   // Putar Kanan
+                        ];
+                        // Pilih belokan yang mengarah ke dalam sel bermain
+                        const chosenTurn = turns.find(t => {
+                            const nx = currentX + t.dx;
+                            const ny = currentY + t.dy;
+                            return nx >= 1 && nx <= 6 && ny >= 1 && ny <= 6;
+                        });
+
+                        if (chosenTurn) {
+                            // Hitung sudut cermin yang benar agar memantul pas
+                            const correctAngle = getMirrorAngleForTurn(dirX, dirY, chosenTurn.dx, chosenTurn.dy);
+                            
+                        // Acak sudut awal cermin saat permainan dimulai supaya pemain harus memutarnya sendiri
+                            const angles = [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4];
+                            let randomInitialAngle = angles[Math.floor(Math.random() * angles.length)];
+                            if (Math.abs(randomInitialAngle - correctAngle) < 0.1) {
+                                randomInitialAngle = (randomInitialAngle + Math.PI / 4) % Math.PI;
+                            }
+
+                            gameState.mirrors.push({
+                                x: currentX,
+                                y: currentY,
+                                angle: randomInitialAngle, // Sudut acak awal untuk puzzle
+                                radius: 0.35
+                            });
+
+                            dirX = chosenTurn.dx;
+                            dirY = chosenTurn.dy;
+                            currentMirrorsPlaced++;
+                        }
+                    }
+
+                    // Tambahkan target di tengah jalan
+                    if (steps === 3 && gameState.targets.length < numTargets) {
+                        gameState.targets.push({ x: currentX, y: currentY, hit: false });
+                    }
+                }
+            });
+
+            // Pastikan minimal ada 1 target jika gagal dalam proses di atas
+            if (gameState.targets.length === 0) {
+                gameState.targets.push({ x: 3, y: 3, hit: false });
+                solutionPathCells.push({ x: 3, y: 3 });
+            }
+
+            // Pastikan jumlah cermin sesuai dengan tuntutan level
+            while (gameState.mirrors.length < numMirrors) {
+                const emptyCells = getUnusedCells(solutionPathCells);
+                if (emptyCells.length > 0) {
+                    const sel = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                    gameState.mirrors.push({
+                        x: sel.x,
+                        y: sel.y,
+                        angle: (Math.random() * Math.PI),
+                        radius: 0.35
+                    });
+                    solutionPathCells.push(sel);
+                } else {
+                    break;
+                }
+            }
+            // 3. Letakkan rintangan (Walls & Black Holes) di sel sisa yang TIDAK terpakai oleh jalur sukses
+            for (let w = 0; w < numWalls; w++) {
+                const freeCells = getUnusedCells(solutionPathCells);
+                if (freeCells.length > 0) {
+                    const chosen = freeCells[Math.floor(Math.random() * freeCells.length)];
+                    gameState.walls.push({ x: chosen.x, y: chosen.y });
+                    solutionPathCells.push(chosen); // Tandai sel agar tidak ditimpa objek lain
+                }
+            }
+
+            for (let bh = 0; bh < numBlackHoles; bh++) {
+                const freeCells = getUnusedCells(solutionPathCells);
+                if (freeCells.length > 0) {
+                    const chosen = freeCells[Math.floor(Math.random() * freeCells.length)];
+                    gameState.blackholes.push({ x: chosen.x, y: chosen.y });
+                    solutionPathCells.push(chosen);
+                }
+            }
+        }
+
+        // --- SISTEM RAYCASTING LASER ---
+        function calculateLasers() {
+            gameState.laserPaths = [];
+            // Reset status terkena laser untuk semua target
+            gameState.targets.forEach(t => t.hit = false);
+
+            gameState.emitters.forEach(emitter => {
+                let posX = emitter.x + 0.5;
+                let posY = emitter.y + 0.5;
+                let dirX = emitter.dirX;
+                let dirY = emitter.dirY;
+
+                const path = [{ x: posX, y: posY }];
+                let active = true;
+                let steps = 0;
+                const maxSteps = 300; // Resolusi presisi raycast langkah kecil
+
+                // Mengabaikan pemantulan ganda langsung pada cermin yang sama dalam jarak dekat
+                let lastHitMirror = null;
+                let ignoreTimer = 0;
+
+                while (active && steps < maxSteps) {
+                    steps++;
+                    
+                    // Melangkah sedikit demi sedikit demi akurasi tabrakan bentuk melingkar & tipis
+                    posX += dirX * 0.04;
+                    posY += dirY * 0.04;
+
+                    const gridX = Math.floor(posX);
+                    const gridY = Math.floor(posY);
+                    // Keluar batas grid arena
+                    if (gridX < 0 || gridX >= gameState.gridSize || gridY < 0 || gridY >= gameState.gridSize) {
+                        path.push({ x: posX, y: posY });
+                        active = false;
+                        break;
+                    }
+
+                    if (ignoreTimer > 0) ignoreTimer--;
+
+                    // 1. Tabrakan dengan Dinding (Wall) - Memblokir Laser
+                    const hitWall = gameState.walls.some(w => w.x === gridX && w.y === gridY);
+                    if (hitWall) {
+                        path.push({ x: posX, y: posY });
+                        spawnParticles(posX, posY, '#ef4444');
+                        active = false;
+                        break;
+                    }
+
+                    // 2. Tabrakan dengan Black Hole - Menyedot Laser & Mematikan Permainan
+                    const hitBH = gameState.blackholes.some(bh => {
+                        const dist = Math.hypot(posX - (bh.x + 0.5), posY - (bh.y + 0.5));
+                        return dist < 0.28;
+                    });
+                    if (hitBH) {
+                        path.push({ x: posX, y: posY });
+                        spawnParticles(posX, posY, '#a855f7');
+                        active = false;
+                        break;
+                    }
+                     // 3. Deteksi mengenai Kristal Target - Laser menembus terus ke depan
+                    gameState.targets.forEach(target => {
+                        const dist = Math.hypot(posX - (target.x + 0.5), posY - (target.y + 0.5));
+                        if (dist < 0.3) {
+                            target.hit = true;
+                            if (Math.random() < 0.15) {
+                                spawnParticles(posX, posY, '#38bdf8');
+                            }
+                        }
+                    });
+
+                    // 4. Pantulan dengan Cermin (Mirror)
+                    const mirrorInCell = gameState.mirrors.find(m => m.x === gridX && m.y === gridY);
+                    if (mirrorInCell && (mirrorInCell !== lastHitMirror || ignoreTimer === 0)) {
+                        const cx = gridX + 0.5;
+                        const cy = gridY + 0.5;
+
+                        // Gunakan matematika cermin dua dimensi
+                        const normalX = -Math.sin(mirrorInCell.angle);
+                        const normalY = Math.cos(mirrorInCell.angle);
+                        const tangentX = Math.cos(mirrorInCell.angle);
+                        const tangentY = Math.sin(mirrorInCell.angle);
+
+                        // Cari jarak ortogonal ke garis cermin
+                        const distToLine = (posX - cx) * normalX + (posY - cy) * normalY;
+                        
+                        // Cek apakah posisi laser sangat dekat dengan permukaan cermin fisik
+                        if (Math.abs(distToLine) < 0.05) {
+                            // Cek panjang cermin fisik
+                            const proj = (posX - cx) * tangentX + (posY - cy) * tangentY;
+                            if (Math.abs(proj) < mirrorInCell.radius) {
+                                // Hitung vektor pantulan baru: R = I - 2*(I.N)*N
+                                const dotProd = dirX * normalX + dirY * normalY;
+                                dirX = dirX - 2 * dotProd * normalX;
+                                dirY = dirY - 2 * dotProd * normalY;
+
+                                // Normalisasi vektor arah baru
+                                const len = Math.hypot(dirX, dirY);
+                                dirX /= len;
+                                dirY /= len;
+
+                                path.push({ x: posX, y: posY });
+                                spawnParticles(posX, posY, '#ffffff');
+
+                                lastHitMirror = mirrorInCell;
+                                ignoreTimer = 8; // Cegah tabrakan beruntun di frame berikutnya
+                            }
+                        }
+                    }
+                }
+                gameState.laserPaths.push(path);
+            });
+
+            // Cek kondisi menang: seluruh target berhasil tersinari laser
+            if (gameState.targets.length > 0 && gameState.targets.every(t => t.hit)) {
+                if (!gameState.isLevelComplete && !gameState.isGameOver) {
+                    handleLevelSuccess();
+                }
+            }
+        }
+
+        // --- PARTIKEL EFEK ---
+        function spawnParticles(x, y, color) {
+            if (gameState.particles.length > 100) return;
+            for (let i = 0; i < 2; i++) {
+                gameState.particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 0.06,
+                    vy: (Math.random() - 0.5) * 0.06,
+                    life: 1.0,
+                    decay: 0.03 + Math.random() * 0.03,
+                    color: color
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = gameState.particles.length - 1; i >= 0; i--) {
+                const p = gameState.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) {
+                    gameState.particles.splice(i, 1);
+                }
+            }
+        }
+        // --- SISTEM KONTROL SENTUH MOBIL (TOUCHSCREEN ENGINE) ---
+        function getTouchGridPos(touchX, touchY) {
+            const x = (touchX - gameState.offsetX) / gameState.cellSize;
+            const y = (touchY - gameState.offsetY) / gameState.cellSize;
+            return { x, y };
+        }
+
+        function handlePointerStart(clientX, clientY) {
+            if (gameState.isLevelComplete || gameState.isGameOver) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const touchX = clientX - rect.left;
+            const touchY = clientY - rect.top;
+            const gridPos = getTouchGridPos(touchX, touchY);
+
+            // Periksa apakah menyentuh salah satu cermin
+            let foundMirror = null;
+            gameState.mirrors.forEach(mirror => {
+                const dist = Math.hypot(gridPos.x - (mirror.x + 0.5), gridPos.y - (mirror.y + 0.5));
+                if (dist < 0.65) { // Toleransi area sentuhan jari di HP yang lebih lebar
+                    foundMirror = mirror;
+                }
+            });
+
+            if (foundMirror) {
+                sfx.playClick();
+                gameState.selectedMirror = foundMirror;
+                gameState.isDragging = true;
+                
+                const cx = gameState.offsetX + (foundMirror.x + 0.5) * gameState.cellSize;
+                const cy = gameState.offsetY + (foundMirror.y + 0.5) * gameState.cellSize;
+                
+                // Hitung sudut sentuh relatif terhadap titik tengah cermin
+                gameState.dragStartAngle = Math.atan2(touchY - cy, touchX - cx);
+                gameState.mirrorStartAngle = foundMirror.angle;
+            }
+        }
+
+        function handlePointerMove(clientX, clientY) {
+            if (!gameState.isDragging || !gameState.selectedMirror) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const touchX = clientX - rect.left;
+            const touchY = clientY - rect.top;
+
+            const mirror = gameState.selectedMirror;
+            const cx = gameState.offsetX + (mirror.x + 0.5) * gameState.cellSize;
+            const cy = gameState.offsetY + (mirror.y + 0.5) * gameState.cellSize;
+
+            const currentTouchAngle = Math.atan2(touchY - cy, touchX - cx);
+            const angleDiff = currentTouchAngle - gameState.dragStartAngle;
+
+            // Putar cermin berdasarkan pergeseran jari melingkar secara realtime
+            let finalAngle = gameState.mirrorStartAngle + angleDiff;
+            
+            // Batasi rentang sudut putaran antara 0 hingga PI (karena cermin simetris dua arah)
+            finalAngle = (finalAngle + Math.PI * 2) % Math.PI;
+            
+            mirror.angle = finalAngle;
+
+            if (Math.random() < 0.12) {
+                sfx.playRotate(); // Efek klik gir berputar yang realistis
+            }
+        }
+
+        function handlePointerEnd() {
+            if (gameState.isDragging) {
+                gameState.isDragging = false;
+                gameState.selectedMirror = null;
+            }
+        }
+
+        // Event Listener Touch untuk Mobile Android
+        canvas.addEventListener('touchstart', (e) => {
+            const touch = e.touches[0];
+            handlePointerStart(touch.clientX, touch.clientY);
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            handlePointerMove(touch.clientX, touch.clientY);
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', handlePointerEnd, { passive: true });
+
+        // Event Listener Mouse sebagai cadangan desktop testing
+        canvas.addEventListener('mousedown', (e) => {
+            handlePointerStart(e.clientX, e.clientY);
+        });
+        canvas.addEventListener('mousemove', (e) => {
+            handlePointerMove(e.clientX, e.clientY);
+        });
+        canvas.addEventListener('mouseup', handlePointerEnd);
+
+        // --- RENDER VISUAL & ANIMASI ---
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= gameState.gridSize; i++) {
+                // Garis Vertikal
+                const vx = gameState.offsetX + i * gameState.cellSize;
+                ctx.beginPath();
+                ctx.moveTo(vx, gameState.offsetY);
+                ctx.lineTo(vx, gameState.offsetY + gameState.gridSize * gameState.cellSize);
+                ctx.stroke();
+                    // Garis Horizontal
+                const vy = gameState.offsetY + i * gameState.cellSize;
+                ctx.beginPath();
+                ctx.moveTo(gameState.offsetX, vy);
+                ctx.lineTo(gameState.offsetX + gameState.gridSize * gameState.cellSize, vy);
+                ctx.stroke();
+            }
+
+            // Garis Luar Pembatas
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(gameState.offsetX, gameState.offsetY, gameState.gridSize * gameState.cellSize, gameState.gridSize * gameState.cellSize);
+        }
+
+        function drawEmitters() {
+            gameState.emitters.forEach(emitter => {
+                const cx = gameState.offsetX + (emitter.x + 0.5) * gameState.cellSize;
+                const cy = gameState.offsetY + (emitter.y + 0.5) * gameState.cellSize;
+                const r = gameState.cellSize * 0.32;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                const angle = Math.atan2(emitter.dirY, emitter.dirX);
+                ctx.rotate(angle);
+
+                // Body Emitter Kotak Metalik
+                ctx.fillStyle = '#333333';
+                ctx.strokeStyle = '#555555';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.rect(-r, -r * 0.7, r * 1.5, r * 1.4);
+                ctx.fill();
+                ctx.stroke();
+
+                // Lensa Pemancar Laser Merah
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.rect(r * 0.5, -r * 0.35, r * 0.4, r * 0.7);
+                ctx.fill();
+
+                // Lampu Inti Laser
+                ctx.fillStyle = '#ff8787';
+                ctx.beginPath();
+                ctx.arc(-r * 0.25, 0, r * 0.18, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            });
+        }
+
+        function drawWalls() {
+            gameState.walls.forEach(wall => {
+                const cx = gameState.offsetX + wall.x * gameState.cellSize;
+                const cy = gameState.offsetY + wall.y * gameState.cellSize;
+                const cs = gameState.cellSize;
+
+                // Kotak Beton Abu-abu Gelap
+                ctx.fillStyle = '#222222';
+                ctx.strokeStyle = '#444444';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.rect(cx + 3, cy + 3, cs - 6, cs - 6);
+                ctx.fill();
+                ctx.stroke();
+
+                // Motif Silang Penguat
+                ctx.strokeStyle = '#333333';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(cx + 8, cy + 8);
+                ctx.lineTo(cx + cs - 8, cy + cs - 8);
+                ctx.moveTo(cx + cs - 8, cy + 8);
+                ctx.lineTo(cx + 8, cy + cs - 8);
+                ctx.stroke();
+            });
+        }
+
+        function drawBlackHoles() {
+            gameState.blackholeRotation += 0.04;
+
+            gameState.blackholes.forEach(bh => {
+                const cx = gameState.offsetX + (bh.x + 0.5) * gameState.cellSize;
+                const cy = gameState.offsetY + (bh.y + 0.5) * gameState.cellSize;
+                const r = gameState.cellSize * 0.38;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(gameState.blackholeRotation);
+
+                // Gradasi Warna Pusaran Ungu Gelap
+                const grad = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+                grad.addColorStop(0, '#000000');
+                grad.addColorStop(0.4, '#6b21a8');
+                grad.addColorStop(0.9, '#a855f7');
+                grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Spiral Garis Pusaran
+                ctx.strokeStyle = 'rgba(168, 85, 247, 0.45)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 4) {
+                    ctx.moveTo(0, 0);
+                    ctx.quadraticCurveTo(
+                        Math.cos(angle + 0.4) * r * 0.5,
+                        Math.sin(angle + 0.4) * r * 0.5,
+                        Math.cos(angle + 0.9) * r,
+                        Math.sin(angle + 0.9) * r
+                    );
+                }
+                ctx.stroke();
+
+                // Inti Lubang Hitam
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            });
+        }
+
+        function drawTargets() {
+            gameState.pulseAnim += 0.04;
+            const sizeMod = 1.0 + Math.sin(gameState.pulseAnim) * 0.07;
+
+            gameState.targets.forEach(target => {
+                const cx = gameState.offsetX + (target.x + 0.5) * gameState.cellSize;
+                const cy = gameState.offsetY + (target.y + 0.5) * gameState.cellSize;
+                const r = gameState.cellSize * 0.28 * (target.hit ? 1.15 : sizeMod);
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                // Gambar bentuk Kristal Hexagonal
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const angle = (i * Math.PI) / 3;
+                    const rx = Math.cos(angle) * r;
+                    const ry = Math.sin(angle) * r;
+                    if (i === 0) ctx.moveTo(rx, ry);
+                    else ctx.lineTo(rx, ry);
+                }
+                ctx.closePath();
+
+                if (target.hit) {
+                    // Menyala Cyan/Biru bercahaya terang jika tersinari laser
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.strokeStyle = '#e0f2fe';
+                    ctx.lineWidth = 3;
+                    ctx.shadowColor = '#0ea5e9';
+                    ctx.shadowBlur = 12;
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Kilauan pusat kristal
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // Kristal mati (biru redup)
+                    ctx.fillStyle = '#0c4a6e';
+                    ctx.strokeStyle = '#0284c7';
+                    ctx.lineWidth = 1.5;
+                    ctx.shadowBlur = 0;
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            });
+        }
+
+        function drawMirrors() {
+            gameState.mirrors.forEach(mirror => {
+                const cx = gameState.offsetX + (mirror.x + 0.5) * gameState.cellSize;
+                const cy = gameState.offsetY + (mirror.y + 0.5) * gameState.cellSize;
+                const r = gameState.cellSize * mirror.radius;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(mirror.angle);
+
+                const isSelected = (gameState.selectedMirror === mirror);
+
+                // Indikator Cincin Kontrol Putar aktif saat disentuh
+                if (isSelected) {
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // Penopang Poros Cermin Tengah
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = isSelected ? '#38bdf8' : '#64748b';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Bilah Cermin Silver Pemantul Laser
+                const w = r * 1.9;
+                const h = r * 0.18;
+
+                // Bayangan cermin
+                ctx.fillStyle = '#090d16';
+                ctx.fillRect(-w / 2, 2, w, h);
+
+                // Frame utama
+                const grad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+                grad.addColorStop(0, '#94a3b8');
+                grad.addColorStop(0.5, '#f8fafc');
+                grad.addColorStop(1, '#94a3b8');
+
+                ctx.fillStyle = grad;
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.rect(-w / 2, -h / 2, w, h);
+                ctx.fill();
+                ctx.stroke();
+
+                // Permukaan Cermin mengkilap (bagian depan pemantul)
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(-w / 2, -h / 2, w, h * 0.4);
+
+                ctx.restore();
+            });
+        }
+
+        function drawLasers() {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // Glow Luar Laser Merah
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+            ctx.lineWidth = 12;
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 15;
+            gameState.laserPaths.forEach(path => {
+                if (path.length < 2) return;
+                ctx.beginPath();
+                ctx.moveTo(gameState.offsetX + path[0].x * gameState.cellSize, gameState.offsetY + path[0].y * gameState.cellSize);
+                for (let i = 1; i < path.length; i++) {
+                    ctx.lineTo(gameState.offsetX + path[i].x * gameState.cellSize, gameState.offsetY + path[i].y * gameState.cellSize);
+                }
+                ctx.stroke();
+            });
+
+            // Tembakan Inti Tengah Laser Putih-Merah Neon
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = '#fca5a5';
+            ctx.lineWidth = 4;
+            gameState.laserPaths.forEach(path => {
+                if (path.length < 2) return;
+                ctx.beginPath();
+                ctx.moveTo(gameState.offsetX + path[0].x * gameState.cellSize, gameState.offsetY + path[0].y * gameState.cellSize);
+                for (let i = 1; i < path.length; i++) {
+                    ctx.lineTo(gameState.offsetX + path[i].x * gameState.cellSize, gameState.offsetY + path[i].y * gameState.cellSize);
+                }
+                ctx.stroke();
+            });
+
+            ctx.restore();
+        }
+
+        function drawParticles() {
+            ctx.save();
+            gameState.particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                const px = gameState.offsetX + p.x * gameState.cellSize;
+                const py = gameState.offsetY + p.y * gameState.cellSize;
+                ctx.arc(px, py, gameState.cellSize * 0.05 * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.restore();
+        }
+         // --- SISTEM ATUR MENANG & GAME OVER (HARDCORE) ---
+        function handleLevelSuccess() {
+            gameState.isLevelComplete = true;
+            sfx.playWin();
+            handleWin();
+
+            setTimeout(() => {
+                const overlay = document.getElementById('win-overlay');
+                const title = document.getElementById('win-title');
+                const subtitle = document.getElementById('win-subtitle');
+                
+                if (gameState.level >= 100) {
+                    title.innerHTML = "🎉 CONGRATULATIONS 🎉";
+                    subtitle.innerHTML = "YOU FINISHED ALL 100 LEVELS!<br>Kamu adalah Grandmaster Laser Mirror.";
+                    document.getElementById('next-btn').innerText = "MAIN LAGI (RESET)";
+                } else {
+                    title.innerText = "LEVEL COMPLETE";
+                    subtitle.innerText = `Level ${gameState.level} berhasil diselesaikan!`;
+                    document.getElementById('next-btn').innerText = "NEXT LEVEL";
+                }
+                
+                overlay.classList.add('active');
+            }, 600);
+        }
+
+        function checkLevelLoss() {
+            if (gameState.isGameOver || gameState.isLevelComplete) return;
+
+            let hitDangerousObstacle = false;
+            
+            gameState.laserPaths.forEach(path => {
+                if (path.length === 0) return;
+                const lastPos = path[path.length - 1];
+                
+                // Jika laser disedot masuk ke dalam radius inti Black Hole
+                gameState.blackholes.forEach(bh => {
+                    const dist = Math.hypot(lastPos.x - (bh.x + 0.5), lastPos.y - (bh.y + 0.5));
+                    if (dist < 0.35) {
+                        hitDangerousObstacle = true;
+                    }
+                });
+            });
+
+            if (hitDangerousObstacle) {
+                gameState.isGameOver = true;
+                sfx.playLose();
+                handleLoss();
+
+                setTimeout(() => {
+                    document.getElementById('lose-overlay').classList.add('active');
+                }, 600);
+            }
+        }
+
+        // Loop Game Utama (Mengincar 60 FPS menggunakan requestAnimationFrame)
+        function gameLoop() {
+            // Bersihkan Canvas (Hitam pekat solid)
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Perhitungan Laser & Kalah/Menang Realtime
+            calculateLasers();
+            checkLevelLoss();
+
+            // Menggambar elemen permainan ke canvas
+            drawGrid();
+            drawEmitters();
+            drawWalls();
+            drawBlackHoles();
+            drawTargets();
+            drawLasers();
+            
+            // Animasi Partikel Percikan Laser
+            updateParticles();
+            drawParticles();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- NAVIGASI DAN INISIALISASI GAME ---
+        const menuScreen = document.getElementById('menu-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const startBtn = document.getElementById('start-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const retryBtn = document.getElementById('retry-btn');
+
+        // Klik Start di Menu Utama
+        startBtn.addEventListener('click', () => {
+            sfx.playClick();
+            
+            // Transisi fade-out selama 0.7 detik sesuai instruksi
+            menuScreen.style.opacity = '0';
+            
+            setTimeout(() => {
+                menuScreen.style.display = 'none';
+                gameScreen.style.display = 'block';
+                
+                loadProgress();
+                resizeCanvas();
+                generateLevel(saveState.currentLevel);
+                 // Transisi fade-in arena gameplay
+                gameScreen.style.opacity = '1';
+                requestAnimationFrame(gameLoop);
+            }, 700);
+        });
+
+        // Klik Next Level saat Sukses
+        nextBtn.addEventListener('click', () => {
+            sfx.playClick();
+            document.getElementById('win-overlay').classList.remove('active');
+
+            if (gameState.level >= 100) {
+                // Selesai level 100, kembalikan ke level 1 & Menu Utama
+                saveState.currentLevel = 1;
+                saveProgress();
+                
+                gameScreen.style.opacity = '0';
+                setTimeout(() => {
+                    gameScreen.style.display = 'none';
+                    menuScreen.style.display = 'flex';
+                    menuScreen.style.opacity = '1';
+                }, 700);
+            } else {
+                saveState.currentLevel++;
+                saveProgress();
+                generateLevel(saveState.currentLevel);
+            }
+        });
+
+        // Klik Try Again saat Kalah (Hardcore mode mengulang dari Level 1)
+        retryBtn.addEventListener('click', () => {
+            sfx.playClick();
+            document.getElementById('lose-overlay').classList.remove('active');
+            
+            // Generate kembali level 1 dari awal
+            generateLevel(1);
+        });
+
+        // Load data simpanan otomatis saat pertama kali dibuka
+        loadProgress();
+    </script>
+</body>
+</html>
+

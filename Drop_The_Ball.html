@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Gravity Lab</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        :root {
+            --cyan: #00d8d6;
+            --green: #05c46b;
+            --red: #ff3f34;
+            --dark: #0f1418;
+            --panel: rgba(20, 25, 30, 0.98);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; overflow: hidden; background: var(--dark); font-family: sans-serif; }
+
+        #hud-top {
+            position: absolute; top: 0; left: 0; width: 100%;
+            padding: 35px 15px 10px 15px; display: flex;
+            justify-content: space-between; pointer-events: none; z-index: 3000;
+        }
+
+        .mini-card {
+            background: var(--panel); border-bottom: 2px solid var(--cyan);
+            padding: 8px 15px; border-radius: 4px; min-width: 100px;
+        }
+
+        .lbl-tiny { font-size: 9px; font-weight: 800; color: var(--cyan); text-transform: uppercase; }
+        .val-mid { font-size: 18px; font-weight: 900; color: white; font-family: monospace; }
+
+        .ink-wire { width: 100%; height: 4px; background: #3d4e5e; border-radius: 2px; margin-top: 5px; overflow: hidden; }
+        #ink-bar-fill { width: 100%; height: 100%; background: var(--green); transition: 0.1s; }
+
+        #prep-timer {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 30vw; font-weight: 900; color: rgba(255, 255, 255, 0.1); 
+            pointer-events: none; z-index: 1000;
+        }
+
+        .full-screen {
+            position: absolute; inset: 0; z-index: 5000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: #0f1418; color: white; text-align: center;
+        }
+
+        .btn-play {
+            background: var(--cyan); color: #000; border: none;
+            padding: 18px 50px; font-size: 1.2rem; font-weight: 900;
+            border-radius: 6px; cursor: pointer; box-shadow: 0 6px 0 #0097e6;
+            text-transform: uppercase; margin-top: 25px;
+        }
+        .btn-play:active { transform: translateY(4px); box-shadow: 0 2px 0 #0097e6; }
+
+        h2 { font-size: 3rem; margin: 0; }
+        .sub-fail { font-size: 1.1rem; opacity: 0.8; margin-top: 15px; padding: 0 40px; text-transform: lowercase; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-root">
+    <div id="prep-timer" class="hidden">5</div>
+
+    <div id="hud-top" class="hidden">
+        <div class="mini-card">
+            <div class="lbl-tiny">TINTA</div>
+            <div class="ink-wire"><div id="ink-bar-fill"></div></div>
+            <div style="margin-top: 8px;">
+                <div class="lbl-tiny">WAKTU</div>
+                <div id="clock-txt" class="val-mid">06.00</div>
+            </div>
+        </div>
+        <div class="mini-card" style="text-align: right;">
+            <div class="lbl-tiny">LEVEL</div>
+            <div id="lvl-txt" class="val-mid">01</div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="full-screen">
+        <h1 style="letter-spacing: 10px; color: var(--cyan);">GRAVITY LAB</h1>
+        <button class="btn-play" onclick="Game.init()">AYO MAIN</button>
+    </div>
+
+    <div id="win-screen" class="full-screen hidden">
+        <h2 style="color: var(--green);">VICTORY</h2>
+        <p class="sub-fail" style="text-transform: none;">Bola telah masuk ke dalam pipa.</p>
+        <button class="btn-play" onclick="Game.nextLvl()">LEVEL BERIKUTNYA</button>
+    </div>
+
+    <div id="fail-screen" class="full-screen hidden">
+        <h2 style="color: var(--red);">GAME OVER</h2>
+        <p id="fail-msg" class="sub-fail"></p>
+        <p style="font-size: 11px; color: var(--red); margin-top: 15px; font-weight: bold; letter-spacing: 2px;">MENGULANG DARI LEVEL 1</p>
+        <button class="btn-play" style="background:var(--red); box-shadow: 0 6px 0 #b32d24;" onclick="Game.restartFromZero()">MULAI ULANG</button>
+    </div>
+
+    <button id="draw-btn" class="btn-play hidden" style="position:absolute; bottom:60px; left:50%; transform:translateX(-50%); z-index:2500;" onclick="Game.startPrep()">BUAT JALUR</button>
+</div>
+
+<script>
+const Game = {
+    lvl: 1, ink: 300, maxInk: 300, 
+    pTime: 5, aTime: 6.0, state: 'OFF',
+    stuckCounter: 0, hasDrawn: false,
+    
+    engine: null, render: null, runner: null,
+    ball: null, sensor: null, platform: null, floor: null,
+    pipe: { x: 0, y: 0, w: 115, h: 260 },
+
+    init() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('hud-top').classList.remove('hidden');
+        
+        this.engine = Matter.Engine.create();
+        this.render = Matter.Render.create({
+            element: document.getElementById('game-root'),
+            engine: this.engine,
+            options: { width: window.innerWidth, height: window.innerHeight, wireframes: false, background: 'transparent' }
+        });
+
+        Matter.Render.run(this.render);
+        this.runner = Matter.Runner.create();
+        Matter.Runner.run(this.runner, this.engine);
+
+        this.setupPhysics();
+        this.setupInput();
+        this.resetLvl();
+    },
+
+    restartFromZero() {
+        this.lvl = 1;
+        this.resetLvl();
+    },
+
+    resetLvl() {
+        clearInterval(this.prepInterval);
+        clearInterval(this.actionInterval);
+        
+        Matter.World.clear(this.engine.world);
+        this.state = 'IDLE'; this.ink = this.maxInk; this.pTime = 5; this.aTime = 6.0; 
+        this.stuckCounter = 0; this.hasDrawn = false;
+
+        document.getElementById('win-screen').classList.add('hidden');
+        document.getElementById('fail-screen').classList.add('hidden');
+        document.getElementById('draw-btn').classList.remove('hidden');
+        document.getElementById('prep-timer').classList.add('hidden');
+        this.syncUI();
+
+        const px = 100 + Math.random() * (window.innerWidth - 200);
+        const ph = 240 + Math.random() * 70;
+        this.pipe = { x: px, y: window.innerHeight, w: 115, h: ph };
+
+        let bx;
+        do { bx = 60 + Math.random() * (window.innerWidth - 120); } while (Math.abs(bx - px) < 140);
+
+        this.ball = Matter.Bodies.circle(bx, 150, 18, {
+            restitution: 0.2, friction: 0.1, density: 0.005, label: 'ball',
+            render: { fillStyle: '#ffffff', strokeStyle: '#00d8d6', lineWidth: 4 }
+        });
+
+        this.platform = Matter.Bodies.rectangle(bx, 195, 130, 15, { isStatic: true, render: { fillStyle: '#2f3542' } });
+        
+        this.floor = Matter.Bodies.rectangle(window.innerWidth/2, window.innerHeight + 100, window.innerWidth * 4, 100, { 
+            isStatic: true, isSensor: true, label: 'floor'
+        });
+
+        const lp = Matter.Bodies.rectangle(px - 57, window.innerHeight - ph/2, 12, ph, { isStatic: true, render: { visible: false } });
+        const rp = Matter.Bodies.rectangle(px + 57, window.innerHeight - ph/2, 12, ph, { isStatic: true, render: { visible: false } });
+        const bp = Matter.Bodies.rectangle(px, window.innerHeight - 5, 115, 12, { isStatic: true, render: { visible: false } });
+        this.sensor = Matter.Bodies.rectangle(px, window.innerHeight - ph + 45, 95, 20, { isStatic: true, isSensor: true, label: 'goal', render: { visible: false } });
+
+        this.obstacles();
+        Matter.World.add(this.engine.world, [this.ball, this.platform, this.floor, lp, rp, bp, this.sensor]);
+    },
+
+    obstacles() {
+        const rows = 4; const cols = 3;
+        const cw = (window.innerWidth - 60) / cols;
+        const ch = (window.innerHeight - 450) / rows;
+        const density = Math.min(0.6, 0.25 + (this.lvl * 0.06));
+
+        for(let r=0; r<rows; r++) {
+            for(let c=0; c<cols; c++) {
+                if(Math.random() < density) {
+                    const rx = 40 + (c * cw) + Math.random() * (cw - 40);
+                    const ry = 300 + (r * ch) + Math.random() * (ch - 40);
+                    if(Matter.Vector.magnitude(Matter.Vector.sub({x:rx, y:ry}, {x:this.pipe.x, y:window.innerHeight - this.pipe.h})) > 130) {
+                        Matter.World.add(this.engine.world, Matter.Bodies.rectangle(rx, ry, 70 + Math.random()*80, 18, { isStatic: true, angle: Math.random() * Math.PI, render: { fillStyle: '#485460' } }));
+                    }
+                }
+            }
+        }
+    },
+
+    startPrep() {
+        this.state = 'PREP';
+        document.getElementById('draw-btn').classList.add('hidden');
+        document.getElementById('prep-timer').classList.remove('hidden');
+        document.getElementById('prep-timer').innerText = this.pTime;
+
+        this.prepInterval = setInterval(() => {
+            this.pTime--;
+            
+            // LOGIKA BARU: Cek di angka 2
+            if(this.pTime === 2 && !this.hasDrawn) {
+                clearInterval(this.prepInterval);
+                this.state = 'ACTION'; // Set action sebentar supaya bisa panggil fail
+                this.fail("anda belum menggambar jalur");
+                return;
+            }
+
+            document.getElementById('prep-timer').innerText = this.pTime;
+            if(this.pTime <= 0) this.finishPrep();
+        }, 1000);
+    },
+
+    finishPrep() {
+        if(this.state !== 'PREP') return;
+        clearInterval(this.prepInterval);
+        document.getElementById('prep-timer').classList.add('hidden');
+        this.startAction();
+    },
+
+    startAction() {
+        this.state = 'ACTION';
+        Matter.World.remove(this.engine.world, this.platform);
+        this.actionInterval = setInterval(() => {
+            if(this.state !== 'ACTION') return;
+            this.aTime -= 0.01;
+            this.checkStuck();
+            this.syncUI();
+            if(this.aTime <= 0) {
+                clearInterval(this.actionInterval);
+                this.handleTimeout();
+            }
+        }, 10);
+    },
+
+    handleTimeout() {
+        // Karena pengecekan belum gambar sudah dilakukan di fase prepare, 
+        // di sini kita hanya cek jarak untuk pesan "sedikit lagi"
+        const dist = Matter.Vector.magnitude(Matter.Vector.sub(this.ball.position, {x: this.pipe.x, y: window.innerHeight - this.pipe.h}));
+        if (dist < 180) this.fail("bola gagal masuk pipa karena waktu habis, sedikit lagi!");
+        else this.fail("bola gagal masuk pipa karena waktu habis");
+    },
+
+    checkStuck() {
+        const v = this.ball.velocity;
+        const speed = Math.sqrt(v.x * v.x + v.y * v.y);
+        if (speed < 0.2) {
+            this.stuckCounter++;
+            if (this.stuckCounter > 150) {
+                this.fail("bola telah stuck dan tidak bisa bergerak");
+            }
+        } else { this.stuckCounter = 0; }
+    },
+
+    setupPhysics() {
+        Matter.Events.on(this.render, 'afterRender', () => {
+            const ctx = this.render.context; const p = this.pipe;
+            ctx.fillStyle = '#2c3e50'; ctx.fillRect(p.x - p.w/2, p.y - p.h, p.w, p.h);
+            ctx.fillStyle = '#485460'; ctx.beginPath(); ctx.ellipse(p.x, p.y-p.h, p.w/2+8, 14, 0, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#00d8d6'; ctx.lineWidth = 4; ctx.stroke();
+            ctx.fillStyle = '#0a0a0a'; ctx.beginPath(); ctx.ellipse(p.x, p.y-p.h, p.w/2-8, 8, 0, 0, Math.PI*2); ctx.fill();
+        });
+
+        Matter.Events.on(this.engine, 'collisionStart', (e) => {
+            e.pairs.forEach(pair => {
+                const a = pair.bodyA.label, b = pair.bodyB.label;
+                if((a === 'ball' && b === 'goal') || (b === 'ball' && a === 'goal')) this.win();
+                if((a === 'ball' && b === 'floor') || (b === 'ball' && a === 'floor')) this.fail("bola telah jatuh ke bawah");
+            });
+        });
+    },
+
+    setupInput() {
+        let drawing = false; let lastPos = null;
+        const onStart = () => { if(this.state === 'PREP') { drawing = true; lastPos = null; } };
+        const onMove = (e) => {
+            if(!drawing || this.state !== 'PREP' || this.ink <= 0) return;
+            const t = e.touches ? e.touches[0] : e;
+            const cur = { x: t.clientX, y: t.clientY };
+            if(lastPos && cur.y > 150) {
+                const d = Matter.Vector.magnitude(Matter.Vector.sub(lastPos, cur));
+                if(d > 15) {
+                    this.hasDrawn = true;
+                    const line = Matter.Bodies.rectangle((lastPos.x+cur.x)/2, (lastPos.y+cur.y)/2, d+2, 14, { isStatic: true, angle: Math.atan2(cur.y-lastPos.y, cur.x-lastPos.x), render: { fillStyle: '#00d8d6' } });
+                    Matter.World.add(this.engine.world, line);
+                    this.ink -= 2.2; this.syncUI(); lastPos = cur;
+                }
+            } else lastPos = cur;
+        };
+        const onEnd = () => { if(drawing && this.state === 'PREP') { drawing = false; if(this.hasDrawn) this.finishPrep(); } };
+
+        window.addEventListener('mousedown', onStart);
+        window.addEventListener('touchstart', onStart);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('touchmove', (e) => { if(this.state==='PREP') e.preventDefault(); onMove(e); }, {passive: false});
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchend', onEnd);
+    },
+
+    win() { if(this.state !== 'ACTION') return; this.state = 'END'; Matter.Body.setStatic(this.ball, true); setTimeout(() => document.getElementById('win-screen').classList.remove('hidden'), 400); },
+
+    fail(msg) { 
+        if(this.state !== 'ACTION') return; 
+        this.state = 'END'; 
+        document.getElementById('fail-msg').innerText = msg; 
+        document.getElementById('fail-screen').classList.remove('hidden'); 
+        document.getElementById('prep-timer').classList.add('hidden');
+    },
+
+    syncUI() {
+        document.getElementById('ink-bar-fill').style.width = (this.ink / this.maxInk * 100) + '%';
+        document.getElementById('clock-txt').innerText = Math.max(0, this.aTime).toFixed(2);
+        document.getElementById('lvl-txt').innerText = this.lvl.toString().padStart(2, '0');
+    },
+
+    nextLvl() { this.lvl++; this.resetLvl(); }
+};
+</script>
+</body>
+</html>

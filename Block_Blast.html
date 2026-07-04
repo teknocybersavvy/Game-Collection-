@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Block Blast Ultra</title>
+    <style>
+        /* MENCEGAH SELEKSI TEKS DAN LAYAR BIRU */
+        * { 
+            box-sizing: border-box; 
+            -webkit-tap-highlight-color: transparent; 
+            user-select: none; 
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        
+        body { 
+            margin: 0; background: #0f0f1a; color: white; 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            display: flex; flex-direction: column; align-items: center; 
+            justify-content: center; height: 100vh; overflow: hidden;
+        }
+        
+        /* HEADER SKOR */
+        #hud {
+            position: absolute; top: 25px; width: 85%;
+            display: flex; justify-content: space-between; align-items: flex-start;
+            z-index: 10; pointer-events: none;
+        }
+        .score-box { text-align: left; }
+        .hi-score-box { text-align: right; }
+        .label { font-size: 11px; opacity: 0.6; letter-spacing: 2px; text-transform: uppercase; }
+        .value { font-size: 32px; font-weight: 900; color: #00d2ff; text-shadow: 0 0 15px rgba(0,210,255,0.3); }
+
+        canvas { 
+            background: #1e1e2e; border-radius: 20px; 
+            box-shadow: 0 15px 50px rgba(0,0,0,0.7); 
+            margin-top: 30px;
+        }
+
+        /* LAYAR MENU & OVERLAY */
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 10, 20, 0.98); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 100; text-align: center;
+            padding: 20px;
+        }
+        
+        .title-game { font-size: 50px; font-weight: 900; line-height: 0.9; margin-bottom: 20px; }
+        .title-game span { color: #00d2ff; }
+
+        .btn-main {
+            padding: 20px 50px; font-size: 24px; background: #00d2ff;
+            border: none; border-radius: 50px; color: white; font-weight: bold;
+            cursor: pointer; transition: 0.2s; box-shadow: 0 8px 20px rgba(0,210,255,0.4);
+            margin-top: 20px;
+        }
+        .btn-main:active { transform: scale(0.95); background: #0099ff; }
+
+        #finalScoreBox { font-size: 20px; margin: 15px 0; opacity: 0.8; }
+    </style>
+</head>
+<body>
+
+<div id="hud">
+    <div class="score-box">
+        <div class="label">SCORE</div>
+        <div id="score" class="value">0</div>
+    </div>
+    <div class="hi-score-box">
+        <div class="label">HIGH SCORE</div>
+        <div id="hiScore" class="value">0</div>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="startScreen" class="overlay">
+    <div class="title-game">BLOCK<br><span>BLAST</span></div>
+    <p style="opacity: 0.8; font-size: 18px; line-height: 1.4;">Letakkan blok ke papan!<br>Dan penuhi baris dengan poin!</p>
+    <button class="btn-main" onclick="startGame()">AYO MAIN</button>
+</div>
+
+<div id="gameOver" class="overlay" style="display: none;">
+    <h1 style="color: #ff4757; font-size: 45px;">GAME OVER</h1>
+    <div id="finalScoreBox">Skor Kamu: <span id="finalScore" style="color:#00d2ff; font-weight:bold;">0</span></div>
+    <button class="btn-main" onclick="startGame()">COBA LAGI</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+const scoreEl = document.getElementById('score');
+const hiScoreEl = document.getElementById('hiScore');
+
+// KONFIGURASI GAME
+const GRID_SIZE = 8;
+const CELL_PADDING = 3;
+let cellSize, boardOffset;
+let score = 0;
+let hiScore = localStorage.getItem("NEKO_BLOCK_HI") || 0;
+let board = [];
+let shapes = [];
+let draggingShape = null;
+let offsetY = 0;
+
+hiScoreEl.innerText = hiScore;
+
+// DATA BENTUK BALOK
+const SHAPE_TYPES = [
+    { m: [[1,1,1,1]], c: '#ff4757' },    // Garis Panjang
+    { m: [[1,1],[1,1]], c: '#eccc68' },  // Kotak 2x2
+    { m: [[1,0,0],[1,1,1]], c: '#70a1ff' }, // L
+    { m: [[0,0,1],[1,1,1]], c: '#ff7f50' }, // J kebalik
+    { m: [[0,1,1],[1,1,0]], c: '#7bed9f' }, // Z
+    { m: [[1,1,0],[0,1,1]], c: '#ffa502' }, // S
+    { m: [[0,1,0],[1,1,1]], c: '#ae1ff1' }, // T
+    { m: [[1,1,1]], c: '#00d2ff' },      // Garis 3
+    { m: [[1]], c: '#ffffff' }           // Titik tunggal
+];
+
+function resize() {
+    const minDim = Math.min(window.innerWidth, window.innerHeight);
+    canvas.width = minDim * 0.92;
+    canvas.height = canvas.width * 1.35;
+    cellSize = (canvas.width - 40) / GRID_SIZE;
+    boardOffset = 20;
+}
+
+function startGame() {
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('gameOver').style.display = 'none';
+    board = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+    score = 0;
+    scoreEl.innerText = "0";
+    generateShapes();
+    animate();
+}
+
+function generateShapes() {
+    shapes = [];
+    for(let i=0; i<3; i++) {
+        const t = SHAPE_TYPES[Math.floor(Math.random() * SHAPE_TYPES.length)];
+        shapes.push({
+            type: t.m, color: t.c,
+            x: (canvas.width / 3) * i + 15, y: canvas.height - 130,
+            origX: (canvas.width / 3) * i + 15, origY: canvas.height - 130,
+            scale: 0.5
+        });
+    }
+    checkGameOver();
+}
+
+function draw() {
+    ctx.fillStyle = '#1e1e2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // GAMBAR PAPAN (GRID)
+    for(let r=0; r<GRID_SIZE; r++) {
+        for(let c=0; c<GRID_SIZE; c++) {
+            ctx.fillStyle = board[r][c] || '#2d2d44';
+            ctx.beginPath();
+            ctx.roundRect(
+                boardOffset + c * cellSize + CELL_PADDING,
+                boardOffset + r * cellSize + CELL_PADDING,
+                cellSize - CELL_PADDING * 2, cellSize - CELL_PADDING * 2, 6
+            );
+            ctx.fill();
+        }
+    }
+
+    // GAMBAR PILIHAN BALOK DI BAWAH
+    shapes.forEach(s => { 
+        if(s !== draggingShape) drawBlock(s, s.x, s.y, s.scale); 
+    });
+
+    // GAMBAR BALOK YANG SEDANG DITARIK
+    if(draggingShape) drawBlock(draggingShape, draggingShape.x, draggingShape.y, 1.0);
+}
+
+function drawBlock(shape, x, y, scale) {
+    const sSize = cellSize * scale;
+    ctx.fillStyle = shape.color;
+    shape.type.forEach((row, rIdx) => {
+        row.forEach((cell, cIdx) => {
+            if(cell) {
+                ctx.beginPath();
+                ctx.roundRect(x + cIdx * sSize, y + rIdx * sSize, sSize - 2, sSize - 2, 4 * scale);
+                ctx.fill();
+            }
+        });
+    });
+}
+
+// INPUT TOUCH
+canvas.addEventListener('touchstart', e => {
+    const rect = canvas.getBoundingClientRect();
+    const tx = e.touches[0].clientX - rect.left;
+    const ty = e.touches[0].clientY - rect.top;
+
+    shapes.forEach(s => {
+        if(tx > s.x - 20 && tx < s.x + 110 && ty > s.y - 20 && ty < s.y + 110) {
+            draggingShape = s;
+            s.scale = 1.0;
+            offsetY = cellSize * 1.5;
+        }
+    });
+}, {passive: true});
+
+canvas.addEventListener('touchmove', e => {
+    if(!draggingShape) return;
+    const rect = canvas.getBoundingClientRect();
+    draggingShape.x = e.touches[0].clientX - rect.left - (cellSize / 2);
+    draggingShape.y = e.touches[0].clientY - rect.top - offsetY;
+}, {passive: true});
+
+canvas.addEventListener('touchend', () => {
+    if(!draggingShape) return;
+    const gridC = Math.round((draggingShape.x - boardOffset) / cellSize);
+    const gridR = Math.round((draggingShape.y - boardOffset) / cellSize);
+
+    if(canPlace(draggingShape, gridR, gridC)) {
+        placeShape(draggingShape, gridR, gridC);
+        shapes = shapes.filter(s => s !== draggingShape);
+        checkLines();
+        if(shapes.length === 0) generateShapes();
+        else checkGameOver();
+    } else {
+        draggingShape.x = draggingShape.origX;
+        draggingShape.y = draggingShape.origY;
+        draggingShape.scale = 0.5;
+    }
+    draggingShape = null;
+});
+
+function canPlace(shape, row, col) {
+    for(let r=0; r<shape.type.length; r++) {
+        for(let c=0; c<shape.type[r].length; c++) {
+            if(shape.type[r][c]) {
+                let nr = row + r, nc = col + c;
+                if(nr < 0 || nr >= GRID_SIZE || nc < 0 || nc >= GRID_SIZE || board[nr][nc]) return false;
+            }
+        }
+    }
+    return true;
+}
+
+function placeShape(shape, row, col) {
+    shape.type.forEach((rData, r) => {
+        rData.forEach((cell, c) => {
+            if(cell) board[row + r][col + c] = shape.color;
+        });
+    });
+    score += 10;
+    updateScoreUI();
+}
+
+function updateScoreUI() {
+    scoreEl.innerText = score;
+    if(score > hiScore) {
+        hiScore = score;
+        hiScoreEl.innerText = hiScore;
+        localStorage.setItem("NEKO_BLOCK_HI", hiScore);
+    }
+}
+
+function checkLines() {
+    let rowsToClear = [], colsToClear = [];
+    for(let i=0; i<GRID_SIZE; i++) {
+        if(board[i].every(c => c !== 0)) rowsToClear.push(i);
+        let colFull = true;
+        for(let j=0; j<GRID_SIZE; j++) if(!board[j][i]) colFull = false;
+        if(colFull) colsToClear.push(i);
+    }
+    if(rowsToClear.length || colsToClear.length) {
+        rowsToClear.forEach(r => board[r].fill(0));
+        colsToClear.forEach(c => { for(let r=0; r<GRID_SIZE; r++) board[r][c] = 0; });
+        score += (rowsToClear.length + colsToClear.length) * 100;
+        updateScoreUI();
+    }
+}
+
+function checkGameOver() {
+    let movePossible = shapes.some(s => {
+        for(let r=0; r<GRID_SIZE; r++) {
+            for(let c=0; c<GRID_SIZE; c++) { 
+                if(canPlace(s, r, c)) return true; 
+            }
+        }
+        return false;
+    });
+
+    if(!movePossible) {
+        document.getElementById('finalScore').innerText = score;
+        document.getElementById('gameOver').style.display = "flex";
+    }
+}
+
+function animate() {
+    draw();
+    requestAnimationFrame(animate);
+}
+
+resize();
+window.onresize = resize;
+</script>
+</body>
+</html>

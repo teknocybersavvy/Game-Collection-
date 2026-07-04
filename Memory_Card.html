@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Game Memori Acak Tema</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+        }
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 80px);
+            grid-template-rows: repeat(4, 80px);
+            gap: 10px;
+            padding: 10px;
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .card {
+            width: 80px;
+            height: 80px;
+            background-color: #333; /* Warna kartu tertutup */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 40px;
+            transition: transform 0.3s, background-color 0.3s;
+            transform-style: preserve-3d;
+            position: relative;
+        }
+
+        .card.flipped {
+            background-color: #e0e0e0;
+            transform: rotateY(180deg);
+            cursor: default;
+        }
+
+        .card.matched {
+            background-color: #d4edda; /* Warna hijau untuk kartu yang cocok */
+            cursor: default;
+        }
+
+        .card-inner {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .card-front {
+            transform: rotateY(180deg);
+        }
+        
+        #game-status {
+            margin-bottom: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        #theme-display {
+            margin-bottom: 15px;
+            font-size: 16px;
+            color: #666;
+        }
+
+        #restart-btn {
+            margin-top: 15px;
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            display: none; /* Sembunyikan tombol reset sampai game selesai */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-status">Skor: 0</div>
+    <div id="theme-display">Tema Saat Ini: Buah</div>
+    <div id="game-board"></div>
+    <button id="restart-btn" onclick="initGame()">Main Lagi & Acak Posisi</button>
+
+    <script>
+        // Koleksi tema yang tersedia
+        const themes = {
+            'Buah-buahan': ['🍎', '🍌', '🍇', '🍉', '🍊', '🍓', '🍍', '🥭'],
+            'Hewan': ['🐶', '🐱', '🐭', '🐹', '🐰', '🐼', '🐻', '🦊'],
+            'Warna': ['🟥', '🟧', '🟨', '🟩', '🟦', '🟪', '🟫', '⬛'],
+            'Huruf': ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
+            'Angka': ['1', '2', '3', '4', '5', '6', '7', '8']
+        };
+        
+        const gameBoard = document.getElementById('game-board');
+        const gameStatus = document.getElementById('game-status');
+        const restartBtn = document.getElementById('restart-btn');
+        const themeDisplay = document.getElementById('theme-display');
+
+        let cards = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let score = 0;
+        let lockBoard = false;
+
+        function initGame() {
+            score = 0;
+            matchedPairs = 0;
+            gameStatus.textContent = 'Skor: 0';
+            restartBtn.style.display = 'none';
+            gameBoard.innerHTML = '';
+            
+            // 1. Pilih tema secara acak
+            const themeKeys = Object.keys(themes);
+            const randomThemeName = themeKeys[Math.floor(Math.random() * themeKeys.length)];
+            const selectedThemeEmojis = themes[randomThemeName];
+            
+            themeDisplay.textContent = `Tema Saat Ini: ${randomThemeName}`;
+
+            // 2. Gandakan dan acak kartu dari tema terpilih
+            cards = [...selectedThemeEmojis, ...selectedThemeEmojis];
+            shuffle(cards);
+
+            // 3. Buat elemen kartu di HTML
+            cards.forEach(content => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.innerHTML = `
+                    <div class="card-inner card-back"></div>
+                    <div class="card-inner card-front">${content}</div>
+                `;
+                // Simpan konten di data attribute untuk memudahkan pengecekan
+                card.setAttribute('data-content', content); 
+                card.addEventListener('click', () => flipCard(card));
+                gameBoard.appendChild(card);
+            });
+        }
+
+        // Algoritma Fisher-Yates Shuffle untuk mengacak array
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function flipCard(card) {
+            if (lockBoard || card.classList.contains('flipped') || card.classList.contains('matched')) {
+                return;
+            }
+
+            card.classList.add('flipped');
+            // Ambil konten dari data attribute, bukan dari innerHTML front
+            const content = card.getAttribute('data-content'); 
+            flippedCards.push({ card, content });
+
+            if (flippedCards.length === 2) {
+                checkForMatch();
+            }
+        }
+
+        function checkForMatch() {
+            lockBoard = true;
+            const [card1, card2] = flippedCards;
+
+            if (card1.content === card2.content) {
+                // Cocok! Tambah skor dan tandai matched
+                score += 2;
+                gameStatus.textContent = `Skor: ${score}`;
+
+                card1.card.classList.add('matched');
+                card2.card.classList.add('matched');
+                resetBoard(true);
+                matchedPairs++;
+
+                if (matchedPairs === Object.values(themes)[0].length) { // Cek berdasarkan jumlah unik di satu tema
+                    setTimeout(() => {
+                        alert(`Selamat! Anda menemukan semua pasangan dengan Skor Akhir: ${score}!\nTema baru akan dimuat.`);
+                        restartBtn.style.display = 'block';
+                    }, 500);
+                }
+
+            } else {
+                // Tidak cocok, tutup kembali setelah jeda
+                setTimeout(() => {
+                    card1.card.classList.remove('flipped');
+                    card2.card.classList.remove('flipped');
+                    resetBoard(false);
+                }, 1000);
+            }
+        }
+
+        function resetBoard(isMatch) {
+            flippedCards = [];
+            lockBoard = false;
+        }
+
+        // Mulai game saat halaman dimuat
+        window.onload = initGame;
+    </script>
+</body>
+</html>

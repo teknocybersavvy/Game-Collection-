@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SNAKES & LADDERS - ULTIMATE EDITION</title>
+    <style>
+        :root { --primary: #00f2ff; --bg: #050508; --surface: #11111d; }
+        * { box-sizing: border-box; touch-action: none; user-select: none; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg); color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden;
+        }
+        #app {
+            position: relative; width: 100%; max-width: 450px; height: 100vh;
+            background: var(--surface); display: flex; flex-direction: column;
+            border-left: 1px solid #333; border-right: 1px solid #333;
+        }
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1000; background: rgba(0,0,0,0.95);
+            backdrop-filter: blur(20px); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; text-align: center;
+        }
+        .hidden { display: none !important; }
+        .btn {
+            padding: 18px 40px; margin: 8px; width: 260px;
+            border: none; border-radius: 50px; font-weight: 900;
+            cursor: pointer; text-transform: uppercase; letter-spacing: 2px;
+            background: var(--primary); color: #000; transition: 0.2s;
+            box-shadow: 0 8px 15px rgba(0,242,255,0.2);
+        }
+        .btn-secondary { background: #333; color: #fff; box-shadow: none; }
+        .btn:active { transform: scale(0.95); }
+        
+        #board-container {
+            position: relative; width: 380px; height: 380px;
+            margin: 10px auto; border: 8px solid #222; border-radius: 12px;
+            background: #0a0a0f;
+        }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        #pawn-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 100; }
+        
+        .pawn {
+            position: absolute; width: 22px; height: 22px; border-radius: 50%;
+            border: 2px solid #fff; 
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 110; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            transform: translate(-50%, -50%);
+        }
+        
+        #hud { margin-top: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        #dice {
+            width: 75px; height: 75px; background: #1a1a2e; border: 4px solid var(--primary);
+            border-radius: 18px; display: flex; align-items: center; justify-content: center;
+            font-size: 2.8rem; font-weight: 900; color: var(--primary); margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="scr-start" class="overlay">
+        <h1 style="color: var(--primary); margin-bottom: 30px; font-size: 3rem; line-height: 0.9;">SNAKES &<br>LADDERS</h1>
+        <button class="btn" onclick="initAudio(); startGame('ai')">LAWAN AI</button>
+        <button class="btn" onclick="showMulti()">MULTIPLAYER</button>
+    </div>
+
+    <div id="scr-multi" class="overlay hidden">
+        <h2 style="margin-bottom:20px;">PILIH PEMAIN</h2>
+        <button class="btn" onclick="initAudio(); startGame(2)">2 PEMAIN</button>
+        <button class="btn" onclick="initAudio(); startGame(3)">3 PEMAIN</button>
+        <button class="btn" onclick="initAudio(); startGame(4)">4 PEMAIN</button>
+        <button class="btn btn-secondary" style="margin-top:15px;" onclick="hideMulti()">KEMBALI</button>
+    </div>
+
+    <div id="scr-pause" class="overlay hidden">
+        <h1 style="margin-bottom:30px; letter-spacing:10px;">PAUSED</h1>
+        <button class="btn" onclick="togglePause()">LANJUTKAN</button>
+        <button class="btn btn-secondary" onclick="location.reload()">ULANGI GAME</button>
+        <button class="btn btn-secondary" onclick="location.reload()">MENU UTAMA</button>
+    </div>
+
+    <div id="scr-win" class="overlay hidden">
+        <h1 id="win-txt" style="color:var(--primary); font-size: 2.5rem;">MENANG!</h1>
+        <button class="btn" onclick="location.reload()">MAIN LAGI</button>
+    </div>
+
+    <div style="padding:10px; display:flex; justify-content:center;">
+        <button id="pause-btn" onclick="togglePause()" style="background:rgba(255,255,255,0.05); border:1px solid #444; color:#fff; width:45px; height:45px; border-radius:50%; cursor:pointer; font-size:20px; display:flex; align-items:center; justify-content:center;">⏸️</button>
+    </div>
+
+    <div id="board-container">
+        <canvas id="c-board"></canvas>
+        <canvas id="c-links"></canvas>
+        <div id="pawn-layer"></div>
+    </div>
+
+    <div id="hud">
+        <div id="status" style="font-weight:900; margin-bottom:8px; font-size:0.8rem; letter-spacing:2px; text-transform:uppercase;">SIAP?</div>
+        <div id="dice">?</div>
+        <button class="btn" id="roll-btn" onclick="doRoll()">KOCOK DADU</button>
+    </div>
+</div>
+
+<script>
+    const bCtx = document.getElementById('c-board').getContext('2d');
+    const lCtx = document.getElementById('c-links').getContext('2d');
+    const pawnLayer = document.getElementById('pawn-layer');
+    const SIZE = 380, CELL = SIZE / 10;
+    
+    document.querySelectorAll('canvas').forEach(c => { c.width = c.height = SIZE; });
+
+    let players = [], cur = 0, moving = false, isPaused = false;
+    const COLORS = ['#00f2ff', '#ff3e3e', '#4dfb4d', '#ffea00'];
+    const SNAKES = { 27: 5, 48: 26, 62: 40, 88: 65, 95: 72, 99: 10 };
+    const LADDERS = { 4: 14, 9: 31, 21: 42, 35: 55, 51: 67, 71: 91, 80: 98 };
+
+    function getCenter(n) {
+        let i = n - 1, r = Math.floor(i / 10), c = i % 10;
+        if (r % 2 !== 0) c = 9 - c;
+        return { x: c * CELL + (CELL / 2), y: (9 - r) * CELL + (CELL / 2) };
+    }
+
+    function togglePause() {
+        if(players.length === 0) return;
+        isPaused = !isPaused;
+        document.getElementById('scr-pause').classList.toggle('hidden', !isPaused);
+        document.getElementById('roll-btn').disabled = isPaused || players[cur].ai;
+    }
+
+    function drawBoardOnly() {
+        for (let i = 0; i < 100; i++) {
+            let p = getCenter(i + 1);
+            let x = p.x - CELL/2, y = p.y - CELL/2;
+            bCtx.fillStyle = (i % 2 === 0) ? '#161625' : '#1a1a2e';
+            bCtx.fillRect(x, y, CELL, CELL);
+            bCtx.strokeStyle = 'rgba(255,255,255,0.05)';
+            bCtx.strokeRect(x, y, CELL, CELL);
+        }
+    }
+
+    function drawEverythingElse() {
+        lCtx.clearRect(0,0,SIZE,SIZE);
+        // TANGGA
+        for(let s in LADDERS) {
+            let p1 = getCenter(s), p2 = getCenter(LADDERS[s]);
+            let ang = Math.atan2(p2.y-p1.y, p2.x-p1.x), dist = Math.hypot(p2.x-p1.x, p2.y-p1.y);
+            lCtx.save(); lCtx.translate(p1.x, p1.y); lCtx.rotate(ang);
+            lCtx.strokeStyle = '#5d4037'; lCtx.lineWidth = 6;
+            lCtx.beginPath(); lCtx.moveTo(0,-7); lCtx.lineTo(dist,-7); lCtx.moveTo(0,7); lCtx.lineTo(dist,7); lCtx.stroke();
+            lCtx.strokeStyle = '#8d6e63'; lCtx.lineWidth = 2;
+            for(let j=10; j<dist; j+=14) { lCtx.beginPath(); lCtx.moveTo(j,-7); lCtx.lineTo(j,7); lCtx.stroke(); }
+            lCtx.restore();
+        }
+        // ULAR
+        for(let h in SNAKES) {
+            let p1 = getCenter(h), p2 = getCenter(SNAKES[h]);
+            let ang = Math.atan2(p2.y-p1.y, p2.x-p1.x), dist = Math.hypot(p2.x-p1.x, p2.y-p1.y);
+            lCtx.save(); lCtx.translate(p1.x, p1.y); lCtx.rotate(ang);
+            let g = lCtx.createLinearGradient(0,0,dist,0); g.addColorStop(0, '#1b5e20'); g.addColorStop(1, '#4dfb4d');
+            lCtx.beginPath(); lCtx.lineWidth = 10; lCtx.strokeStyle = g; lCtx.lineCap = 'round';
+            for(let i=0; i<=dist; i+=5) lCtx.lineTo(i, Math.sin(i*0.1)*7);
+            lCtx.stroke();
+            lCtx.fillStyle = '#1b5e20'; lCtx.beginPath(); lCtx.moveTo(0,0); lCtx.lineTo(-12,-9); lCtx.lineTo(-22,0); lCtx.lineTo(-12,9); lCtx.fill();
+            lCtx.fillStyle = '#ff0000'; lCtx.beginPath(); lCtx.arc(-8,-3,2,0,7); lCtx.arc(-8,3,2,0,7); lCtx.fill();
+            lCtx.restore();
+        }
+        // ANGKA (OUTLINE HITAM)
+        for (let i = 0; i < 100; i++) {
+            let p = getCenter(i + 1);
+            let x = p.x - CELL/2, y = p.y - CELL/2;
+            lCtx.font = 'bold 12px Arial';
+            lCtx.strokeStyle = '#000000'; lCtx.lineWidth = 3;
+            lCtx.strokeText(i + 1, x + 5, y + 15);
+            lCtx.fillStyle = '#ffffff'; lCtx.fillText(i + 1, x + 5, y + 15);
+        }
+    }
+
+    function showMulti() { document.getElementById('scr-start').classList.add('hidden'); document.getElementById('scr-multi').classList.remove('hidden'); }
+    function hideMulti() { document.getElementById('scr-multi').classList.add('hidden'); document.getElementById('scr-start').classList.remove('hidden'); }
+
+    function startGame(m) {
+        document.getElementById('scr-start').classList.add('hidden');
+        document.getElementById('scr-multi').classList.add('hidden');
+        drawBoardOnly(); drawEverythingElse();
+        let count = (m === 'ai') ? 2 : m;
+        for (let i = 0; i < count; i++) {
+            let el = document.createElement('div'); el.className = 'pawn';
+            el.style.backgroundColor = COLORS[i]; pawnLayer.appendChild(el);
+            players.push({ pos: 1, ai: (m === 'ai' && i === 1), el: el, color: COLORS[i] });
+        }
+        updatePawns();
+    }
+
+    async function doRoll() {
+        if(moving || isPaused) return;
+        moving = true;
+        let r = 0;
+        for(let i=0; i<12; i++) {
+            r = Math.floor(Math.random()*6)+1;
+            document.getElementById('dice').innerText = r;
+            await new Promise(res => setTimeout(res, 50));
+        }
+        let p = players[cur];
+        for(let i=0; i<r; i++) {
+            if(isPaused) { moving = false; return; }
+            if(p.pos < 100) { p.pos++; updatePawns(true); await new Promise(res => setTimeout(res, 250)); }
+        }
+        if(SNAKES[p.pos] || LADDERS[p.pos]) {
+            await new Promise(res => setTimeout(res, 400));
+            p.pos = SNAKES[p.pos] || LADDERS[p.pos];
+            updatePawns();
+        }
+        if(p.pos >= 100) { document.getElementById('win-txt').innerText = `PEMAIN ${cur+1} MENANG!`; document.getElementById('scr-win').classList.remove('hidden'); return; }
+        cur = (cur+1)%players.length; moving = false;
+        updateHUD();
+        if(players[cur].ai && !isPaused) setTimeout(doRoll, 1000);
+    }
+
+    function updateHUD() {
+        document.getElementById('status').innerText = players[cur].ai ? "AI BERPIKIR..." : `GILIRAN: PEMAIN ${cur+1}`;
+        document.getElementById('status').style.color = players[cur].ai ? "#ff3e3e" : players[cur].color;
+        document.getElementById('roll-btn').disabled = players[cur].ai || isPaused;
+    }
+
+    function updatePawns(jump=false) {
+        players.forEach((p, i) => {
+            let center = getCenter(p.pos);
+            let offset = (i * 6) - 9; 
+            p.el.style.left = (center.x + offset) + "px";
+            p.el.style.top = center.y + "px";
+            if(jump && i === cur) {
+                p.el.style.transform = "translate(-50%, -50%) scale(1.8) translateY(-15px)";
+                setTimeout(() => p.el.style.transform = "translate(-50%, -50%) scale(1)", 150);
+            }
+        });
+    }
+
+    drawBoardOnly();
+
+    // ==========================================
+    // MUSICAL ENGINE - JANGAN UBAH DI ATAS INI
+    // ==========================================
+  const MASTER_VOLUME = 20.0; // <--- Ubah angka ini (1.0 = normal, 2.0 = 2x lipat, dst)
+  
+  let audioCtx;
+    function initAudio() {
+        if(audioCtx) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        playHappyBGM();
+    }
+
+    function playHappyBGM() {
+        const tempo = 180;
+        const noteLength = 60 / tempo / 2;
+        
+        // Pola Nada C Major (Happy)
+        const scale = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25];
+        
+        let step = 0;
+        setInterval(() => {
+            if(isPaused) return;
+
+            // 1. LAYER PIANO/GUITAR (Random Melody)
+            // Memilih nada secara acak dari scale untuk kesan "bervariasi"
+            const randomNote = scale[Math.floor(Math.random() * scale.length)];
+            createTone(randomNote, "triangle", 0.1, 0.2);
+
+            // 2. LAYER BASS (Nada Rendah Acak tiap 4 ketukan)
+            if(step % 4 === 0) {
+                const lowNote = scale[Math.floor(Math.random() * 3)] / 2;
+                createTone(lowNote, "sine", 0.5, 0.4);
+            }
+
+            // 3. LAYER PERCUSSION/DRUM (Drum Beat)
+            if(step % 2 === 0) {
+                createTone(50, "square", 0.5, 0.1); // Kick
+            } else {
+                createTone(800, "sine", 0.2, 0.05); // Hat
+            }
+
+            // 4. LAYER BIOLA (Nada Tinggi Melengking Acak)
+            if(Math.random() > 0.7) {
+                const highNote = scale[Math.floor(Math.random() * scale.length)] * 2;
+                createTone(highNote, "sawtooth", 0.03, 0.3);
+            }
+
+            step++;
+        }, noteLength * 1000);
+    }
+
+    function createTone(freq, type, vol, duration) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain(50.05);
+        
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        
+        gain.gain.setValueAtTime(vol * MASTER_VOLUME, audioCtx.currentTime);
+        
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+</script>
+</body>
+</html>
